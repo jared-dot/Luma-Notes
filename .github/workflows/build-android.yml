@@ -81,7 +81,9 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           "$signer" verify --print-certs "$apk" | tee "$RUNNER_TEMP/apk-certs.txt"
           expected=$(tail -n 1 SIGNING_CERTIFICATE.txt | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
-          actual=$(sed -nE 's/^Signer #1 certificate SHA-256 digest:[[:space:]]*([0-9A-Fa-f:]+).*$/\1/p' "$RUNNER_TEMP/apk-certs.txt" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          # Accept both legacy and current apksigner output; reject unknown or mixed certificates.
+          actual=$(sed -nE 's/^[[:space:]]*(Signer #[0-9]+|V[0-9]+([.][0-9]+)? Signer( #[0-9]+)?):?[[:space:]]+certificate SHA-256 digest:[[:space:]]*([0-9A-Fa-f:]+)[[:space:]]*$/\4/p' "$RUNNER_TEMP/apk-certs.txt" | tr -d ':' | tr '[:upper:]' '[:lower:]' | sort -u)
+          [[ "$expected" =~ ^[0-9a-f]{64}$ && "$actual" =~ ^[0-9a-f]{64}$ ]] || { echo '::error::Could not identify exactly one distinct APK signing certificate'; exit 1; }
           test "$actual" = "$expected" || { echo '::error::APK certificate mismatch'; exit 1; }
           cp "$apk" "$RUNNER_TEMP/Notes.apk"
       - uses: actions/upload-artifact@v4
