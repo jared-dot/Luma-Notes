@@ -1,0 +1,94 @@
+name: Build Notes (Android)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'Notes-source.zip'
+      - '.github/workflows/build-android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.5'
+          channel: stable
+          cache: true
+      - name: Extract Notes source
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/notes"
+          unzip -q Notes-source.zip -d "$RUNNER_TEMP/notes"
+          test -f "$RUNNER_TEMP/notes/pubspec.yaml"
+          test -f "$RUNNER_TEMP/notes/tool/prepare_android.py"
+      - name: Generate Android scaffold
+        working-directory: ${{ runner.temp }}/notes
+        run: |
+          flutter create --platforms=android --org com.luna --project-name notes --no-pub .
+          # Remove template test; the original source tests are restored below.
+          rm -f test/widget_test.dart
+          # Restore archive files in case flutter create generated any defaults.
+          unzip -oq "$GITHUB_WORKSPACE/Notes-source.zip"
+          python3 tool/prepare_android.py
+          flutter pub get
+      - name: Analyze and test
+        working-directory: ${{ runner.temp }}/notes
+        run: |
+          python3 tools/preflight.py
+          python3 tools/check_easy_writing_pad.py
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
+      - name: Restore permanent release signing
+        working-directory: ${{ runner.temp }}/notes
+        env:
+          NOTES_SIGNING_BUNDLE: ${{ secrets.NOTES_SIGNING_BUNDLE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$NOTES_SIGNING_BUNDLE" ]; then
+            echo '::error::Missing original NOTES_SIGNING_BUNDLE. Refusing temporary signing.'
+            exit 1
+          fi
+          python3 tool/restore_signing.py
+          expected=$(tail -n 1 SIGNING_CERTIFICATE.txt | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          password=$(sed -n 's/^storePassword=//p' android/key.properties)
+          export NOTES_KEY_PASSWORD="$password"
+          actual=$(keytool -exportcert -alias luna-notes -keystore android/app/notes-release.p12 -storetype PKCS12 -storepass:env NOTES_KEY_PASSWORD | sha256sum | cut -d' ' -f1)
+          test "$actual" = "$expected" || { echo '::error::Wrong release signing certificate'; exit 1; }
+      - name: Build signed APK
+        working-directory: ${{ runner.temp }}/notes
+        run: flutter build apk --release
+      - name: Verify APK certificate
+        working-directory: ${{ runner.temp }}/notes
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK not found}}"
+          signer=$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -n "$signer"
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          "$signer" verify --print-certs "$apk" | tee "$RUNNER_TEMP/apk-certs.txt"
+          expected=$(tail -n 1 SIGNING_CERTIFICATE.txt | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          actual=$(sed -nE 's/^Signer #1 certificate SHA-256 digest:[[:space:]]*([0-9A-Fa-f:]+).*$/\1/p' "$RUNNER_TEMP/apk-certs.txt" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          test "$actual" = "$expected" || { echo '::error::APK certificate mismatch'; exit 1; }
+          cp "$apk" "$RUNNER_TEMP/Notes.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Notes-Android
+          path: ${{ runner.temp }}/Notes.apk
+          if-no-files-found: error
+      - name: Remove private signing files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/notes/android/app/notes-release.p12" "$RUNNER_TEMP/notes/android/key.properties"
