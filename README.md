@@ -79,11 +79,6 @@ Notes is proudly vibe-coded with the assistance of ChatGPT — an ongoing explor
 
 It is a project built out of personal interest, a desire to learn, and the enjoyment of creating something useful.
 
-### Acknowledgements
-
-Special thanks to the developers behind [Saber](https://github.com/saber-notes/saber), the open-source community, and the applications that inspired this project.
-
-Feedback and bug reports are appreciated, although not every request may be addressed.
 
 ---
 
