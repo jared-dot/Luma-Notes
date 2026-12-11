@@ -1,191 +1,51 @@
-<div align="center">
+# Notes — 1.0.9+62
 
-<img src="assets/logo.png" width="120" alt="Notes app icon"/>
+Local-first notebook and spatial canvas inspired by Samsung Notes and Apple Notes, built with Flutter and based in part on Saber. Android and Windows share the document format, handwriting, rich text, Creative Boards, Easy Writing Pad and optional per-note Nextcloud synchronization. Work in progress; Build 62 is a release candidate, not a verified final release.
 
-# N O T E S
+## Development: normal Git repository
 
-### Beyond the ecosystem. Without compromising creativity.
+The repository now tracks `lib/`, `test/`, `tool/`, `tools/`, `pubspec.yaml`, documentation and `.github/workflows/` directly. Both workflows build checked-out files. The old `Notes-source.zip` is no longer a build input. Keep the existing Git history and repository secrets.
 
-*Write naturally. Think freely. Create without limits.*
+For a one-time migration from the old archive-only repository, clone or open the existing repository, check that unrelated changes are committed or backed up, create a branch, and copy the Build 62 source tree into its root (including hidden `.github` and `.gitignore`). Do not replace `.git`. Remove the obsolete tracked source archive with `git rm Notes-source.zip` if it is still tracked. Review `git status` and `git diff --stat`, then stage and commit the source and workflows. Push normally, review the branch and merge when ready. Both workflows run on pushes to main/master or manually via Actions. No force-push or history rewrite is needed.
 
-<br>
+### Local Windows build
 
-<img src="assets/banner.png" width="100%" alt="Notes — Make room for your ideas"/>
+Install Flutter **3.38.5**, Python 3, Visual Studio 2022 Desktop development with C++, and a Windows 10/11 SDK. From the repository root in PowerShell:
 
-<br>
+```powershell
+flutter config --enable-windows-desktop
+python tool/bootstrap_platform.py windows
+flutter pub get
+python tools/test_build62_infrastructure.py
+python tools/preflight.py
+python tools/check_easy_writing_pad.py
+python tools/check_windows_port.py
+flutter analyze --no-fatal-infos --no-fatal-warnings
+flutter test
+flutter build windows --release
+```
 
-**A little space for everything on your mind.**
+The bootstrap creates only the missing platform directory from the pinned SDK in a temporary directory and installs the tracked native source. It never overwrites `lib/` or `test/`. The generated `windows/` and `android/` scaffolds are ignored; native source and integration scripts under `tool/` are canonical. If native preparation changes, move the generated platform directory aside after backing up signing material, then rerun bootstrap. Do not manually edit generated platform files without moving the change into the canonical source. Commit the first successfully resolved `pubspec.lock` (not available in the previous source archive) to pin transitive dependencies.
 
-[Our Story](#-the-story-behind-notes) • [Experience](#-the-experience) • [Design](#-designed-around-you) • [Development](#-development)
+Run `build/windows/x64/runner/Release/notes.exe` with its adjacent DLLs and data. For distribution use the CI portable artifact, which includes the required MSVC runtime.
 
-</div>
+### Android
 
----
+Use Flutter 3.38.5, Java 17 and Android SDK. Run `python tool/bootstrap_platform.py android`, `flutter pub get`, the source audits, analyzer and tests. The existing `NOTES_SIGNING_BUNDLE` GitHub secret remains required for a release APK; the workflow verifies the original public certificate before and after signing. Do not commit signing files or passwords. Application ID `com.luna.notes`, versionName `1.0.9`, versionCode `62`. Use the signed CI artifact to update existing installations without clearing data.
 
-## ✦ The Story Behind Notes
+## GitHub Actions artifacts
 
-After leaving the Samsung ecosystem, I struggled to find a note-taking app that offered the same flexibility and experience as Samsung Notes.
+- **Build Notes (Android)** → `Notes-Android` containing `Notes.apk`, SHA-256 and build evidence.
+- **Build Notes (Windows)** → `Notes-Windows-x64` containing portable ZIP and SHA-256. Separate `Notes-Windows-build-evidence` contains available audit records, including on failed builds.
 
-Many note-taking apps are excellent for typing, while others are designed primarily for handwriting and drawing. However, finding an app that gives equal importance to both — while allowing notes to synchronize across different devices — proved difficult.
+Both jobs run source checks, Flutter analyzer and all tests before release compilation. Windows uses the pinned, hash-checked official SDK archive; the application source is not extracted from an archive in CI. Optional Windows signing uses `NOTES_WINDOWS_PFX_BASE64` and `NOTES_WINDOWS_PFX_PASSWORD`; without credentials it remains unsigned. See [SECURITY_RELEASE.md](SECURITY_RELEASE.md).
 
-**That's why I started building Notes.**
+## Windows use
 
-The idea is simple: a unified workspace where typing, handwriting, drawing, and creative thinking coexist naturally, without being tied to a particular device manufacturer's ecosystem.
+Extract the portable release to a writable folder and run `notes.exe`. Keep its DLLs, `data` and `icons` alongside it. The vault is in the application-support `Luna Notes` directory, separate from the program. F11 fullscreen, Ctrl+Shift+F Editor Focus, Ctrl+S save, Ctrl+Z/Y undo/redo, Ctrl+F find, Ctrl+wheel zoom. The three-pane workspace, collapsible Library, independent document list, floating bottom editing controls and horizontal page navigator are retained. Use Settings to configure Nextcloud; back up important documents before changing versions.
 
-Inspired by the versatility of Samsung Notes and the visual simplicity of Apple Notes, Notes is my personal attempt to recreate the experience I've been missing while exploring ideas of my own.
+Performance diagnostics: choose an interaction, enable recording, perform the workload, return and stop, wait four seconds, then refresh/export. Compare the same dense document, monitor, zoom range and input sequence across builds. Framework frame cadence is not presentation FPS. Windows reports the embedder's DXGI adapter and current monitor's nominal mode when available; use an external presentation trace for actual displayed cadence. See [BUILD62_STATUS.md](BUILD62_STATUS.md).
 
-Something clean, flexible, customizable, and enjoyable to use.
+## Credits and previous revisions
 
-<div align="center">
-
-**Not just a text editor. Not just a drawing app.**
-
-*One workspace for the different ways we think.*
-
-</div>
-
----
-
-## ✦ The Experience
-
-<table>
-<tr>
-<td width="50%" valign="top">
-<img src="assets/editor.png" width="100%" alt="Source-based Notes editor illustration"/>
-<h3>📝 Write naturally</h3>
-Typing and handwriting shouldn't have to exist separately. Combine rich text, handwritten notes, sketches, and annotations within a flexible workspace.
-</td>
-<td width="50%" valign="top">
-<img src="assets/creative-board.png" width="100%" alt="Source-based Creative Board illustration"/>
-<h3>🎨 Think freely</h3>
-Not every idea fits neatly onto a page. Explore concepts, brainstorm, and express your creativity beyond the boundaries of traditional notebooks.
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<img src="assets/handwriting.png" width="100%" alt="Source-based Easy Writing Pad illustration in dark mode"/>
-<h3>✏️ Make it personal</h3>
-Everyone has their own way of taking notes. Customize your writing tools, paper styles, colors, and appearance to suit yours.
-</td>
-<td width="50%" valign="top">
-<img src="assets/library.png" width="100%" alt="Source-based Notes library illustration"/>
-<h3>📂 Keep it together</h3>
-A personal workspace for your notes, documents, sketches, and everything in between, with synchronization designed to keep your ideas accessible across devices.
-</td>
-</tr>
-</table>
-
-<div align="center">
-
-<sub>Illustrations reconstructed from the app's Flutter source, with example content. These are not actual device screenshots; exact spacing, fonts and controls may differ.</sub>
-
-</div>
-
----
-
-## ✦ Designed Around You
-
-Notes is built around the belief that a note-taking app should adapt to the user, not the other way around.
-
-| Philosophy | The idea |
-|---|---|
-| 🖋️ **Natural expression** | Give typing, handwriting, and drawing equal importance. |
-| 🪄 **Thoughtful design** | Keep the interface modern, intuitive, and visually enjoyable. |
-| 🎨 **Personalization** | Create an experience that reflects individual preferences. |
-| ☁️ **Connected workspace** | Keep notes accessible across devices through synchronization. |
-| 🔒 **Local-first** | Give users greater control over their notes with local storage and Nextcloud integration. |
-| 📱 **Beyond ecosystems** | Reduce dependence on a particular device manufacturer. |
-| ♾️ **Creative freedom** | Allow ideas to grow beyond traditional notebook pages. |
-
----
-
-## ✦ Beyond the Ecosystem
-
-Your notes shouldn't have to stay behind when you switch devices.
-
-One of the main motivations behind Notes is to create a more flexible note-taking experience that isn't dependent on a specific manufacturer's ecosystem.
-
-With a local-first approach and Nextcloud synchronization, Notes aims to give users greater control over where their notes are stored and how they access them.
-
-The goal isn't simply to recreate Samsung Notes, but to capture what makes that experience enjoyable while exploring a more independent and customizable alternative.
-
----
-
-## ✦ Development
-
-> [!IMPORTANT]
-> **Notes is a work in progress.**
->
-> This is an independent personal passion project, not a finished commercial product. Bugs, performance issues, experimental features, and unfinished functionality are to be expected.
-
-Notes is developed in my spare time, at my own pace.
-
-My main focus is improving the existing experience, fixing bugs, refining performance, and making the application more enjoyable to use. New features may occasionally be introduced whenever inspiration strikes.
-
-There is no fixed development roadmap, update schedule, or guarantee of future updates.
-
-The application may change significantly as development continues.
-
----
-
-## ✦ Behind the Project
-
-### Built with curiosity.
-
-Notes is proudly vibe-coded with the assistance of ChatGPT.
-
-This project is an ongoing exploration of creativity, technology, and AI-assisted development. It began with a personal need and grew into an opportunity to experiment, learn, and create something useful.
-
-Rather than trying to compete with established commercial note-taking applications, Notes is simply my attempt to build something that fits the way I like to take notes.
-
-And perhaps something that others who have left the Samsung ecosystem might find useful too.
-
----
-
-## ✦ Feedback
-
-Bug reports, suggestions, and constructive feedback are always appreciated.
-
-However, as this is a personal project developed in my spare time, not every issue or feature request may be addressed.
-
-Thank you for understanding and for taking an interest in Notes.
-
----
-
-## ✦ Acknowledgements
-
-Notes would not have been possible without the work and inspiration of others.
-
-- **[Saber](https://github.com/saber-notes/saber)** — the open-source foundation that helped make this project possible.
-- **Samsung Notes** — the inspiration behind combining typing and handwriting into a unified experience.
-- **Apple Notes** — an inspiration for visual simplicity and interface design.
-- **Flutter & the open-source community** — the technologies and contributions that make projects like this possible.
-- **ChatGPT** — for assisting throughout the development, experimentation, and creative process.
-
-Notes is an independent project and is not affiliated with Samsung or Apple.
-
----
-
-<div align="center">
-
-<img src="assets/logo.png" width="64" alt="Notes app icon"/>
-
-# N O T E S
-
-**Your thoughts. Your canvas. Your way.**
-
-*Inspired by what I missed.*
-
-*Built around what I wanted.*
-
-*Created for the freedom to choose.*
-
-<br>
-
-**Created by Jared Alasa-as**
-
-Made with 💛 and ChatGPT.
-
-*An independent passion project — always a work in progress.*
-
-</div>
+Created by Jared Alasa-as. Based in part on Saber; see `LICENSE-SABER.txt` and in-app licenses. Earlier status reports remain in the repository, including [Build 61](BUILD61_STATUS.md), [Build 60](BUILD60_STATUS.md), [Build 59](BUILD59_STATUS.md) and [Build 57](BUILD57_STATUS.md).

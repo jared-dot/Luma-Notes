@@ -1,0 +1,12 @@
+# v1.0.5+6 — fixed-page spatial editor
+
+Baseline: v1.0.4 spatial-engine ZIP. Existing interface, app ID, signing, native ink, sync transport and storage are retained.
+
+Source changes:
+- Fixed page height in the active editor and read/export page. Removed the Extend page option and both native and Flutter ink-driven height growth. Newly created paper uses the existing 760-unit height; auto-continuations inherit the originating page's dimensions. Existing saved page dimensions (including PDF dimensions) are retained, not shrunk.
+- Pagination uses the spatial text layout to determine which lines fit the remaining space. Rich-text insert operations are split at UTF-16 layout offsets, synthetic final paragraph terminators are marked, and continuation pages can rejoin the text stream. Manually inserted pages start separate flow sections. Floating attachment anchors stay on their physical sheet unless collision overflow moves the attachment to another continuation. Existing handwriting stays on its original sheet. Oversize individual frames scale down visually to fit; tables are not split into row fragments.
+- Editor and preview are clipped to the fixed sheet; offscreen object measurements are estimated until actual render sizes become available. Automatic measurement correction amends current history rather than adding an independent undo operation.
+- Chronological in-memory document timeline (up to 40 entries) covers text, attachment changes, page operations and committed ink; automatic pagination is part of its triggering edit. Nearby input events within 35 ms may be grouped. Undo and redo in either toolbar use the same timeline. Legacy per-tool history structures remain for existing gesture cancellation and transaction support. Undo is not persisted between app launches; selection/caret restoration is best effort.
+- Existing pages with ink or attachments are not deleted automatically. Cross-page keyboard backspace/selection, list continuation numbering, IME composition at page boundaries, oversized table interaction and actual device performance still require verification.
+
+Verification: archive integrity and source review only. Flutter/Dart SDK not available in this environment; Flutter analysis, regression tests and Android APK compilation/device testing have not been run. New regression tests are included. Test fresh notes and back up existing notes before installing/syncing.

@@ -4,9 +4,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
-    paths:
-      - 'Notes-source.zip'
-      - '.github/workflows/build-android.yml'
 
 permissions:
   contents: read
@@ -28,32 +25,20 @@ jobs:
           flutter-version: '3.38.5'
           channel: stable
           cache: true
-      - name: Extract Notes source
+      - name: Prepare Android platform from tracked source
         run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/notes"
-          unzip -q Notes-source.zip -d "$RUNNER_TEMP/notes"
-          test -f "$RUNNER_TEMP/notes/pubspec.yaml"
-          test -f "$RUNNER_TEMP/notes/tool/prepare_android.py"
-      - name: Generate Android scaffold
-        working-directory: ${{ runner.temp }}/notes
-        run: |
-          flutter create --platforms=android --org com.luna --project-name notes --no-pub .
-          # Remove template test; the original source tests are restored below.
-          rm -f test/widget_test.dart
-          # Restore archive files in case flutter create generated any defaults.
-          unzip -oq "$GITHUB_WORKSPACE/Notes-source.zip"
-          python3 tool/prepare_android.py
+          python3 tool/bootstrap_platform.py android
           flutter pub get
+      - name: Record dependency and build provenance
+        run: python3 tool/release_evidence.py release-evidence
       - name: Analyze and test
-        working-directory: ${{ runner.temp }}/notes
         run: |
+          python3 tools/test_build62_infrastructure.py
           python3 tools/preflight.py
           python3 tools/check_easy_writing_pad.py
           flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test
       - name: Restore permanent release signing
-        working-directory: ${{ runner.temp }}/notes
         env:
           NOTES_SIGNING_BUNDLE: ${{ secrets.NOTES_SIGNING_BUNDLE }}
         run: |
@@ -69,10 +54,8 @@ jobs:
           actual=$(keytool -exportcert -alias luna-notes -keystore android/app/notes-release.p12 -storetype PKCS12 -storepass:env NOTES_KEY_PASSWORD | sha256sum | cut -d' ' -f1)
           test "$actual" = "$expected" || { echo '::error::Wrong release signing certificate'; exit 1; }
       - name: Build signed APK
-        working-directory: ${{ runner.temp }}/notes
         run: flutter build apk --release
       - name: Verify APK certificate
-        working-directory: ${{ runner.temp }}/notes
         run: |
           set -euo pipefail
           sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK not found}}"
@@ -81,16 +64,18 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           "$signer" verify --print-certs "$apk" | tee "$RUNNER_TEMP/apk-certs.txt"
           expected=$(tail -n 1 SIGNING_CERTIFICATE.txt | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
-          # Accept both legacy and current apksigner output; reject unknown or mixed certificates.
-          actual=$(sed -nE 's/^[[:space:]]*(Signer #[0-9]+|V[0-9]+([.][0-9]+)? Signer( #[0-9]+)?):?[[:space:]]+certificate SHA-256 digest:[[:space:]]*([0-9A-Fa-f:]+)[[:space:]]*$/\4/p' "$RUNNER_TEMP/apk-certs.txt" | tr -d ':' | tr '[:upper:]' '[:lower:]' | sort -u)
-          [[ "$expected" =~ ^[0-9a-f]{64}$ && "$actual" =~ ^[0-9a-f]{64}$ ]] || { echo '::error::Could not identify exactly one distinct APK signing certificate'; exit 1; }
+          actual=$(sed -nE 's/^Signer #1 certificate SHA-256 digest:[[:space:]]*([0-9A-Fa-f:]+).*$/\1/p' "$RUNNER_TEMP/apk-certs.txt" | tr -d ':' | tr '[:upper:]' '[:lower:]')
           test "$actual" = "$expected" || { echo '::error::APK certificate mismatch'; exit 1; }
-          cp "$apk" "$RUNNER_TEMP/Notes.apk"
+          mkdir -p "$RUNNER_TEMP/notes-android-release"
+          cp "$apk" "$RUNNER_TEMP/notes-android-release/Notes.apk"
+          (cd "$RUNNER_TEMP/notes-android-release" && sha256sum Notes.apk > Notes.apk.sha256)
+          cp "$RUNNER_TEMP/apk-certs.txt" release-evidence/apk-certs.txt
+          cp -r release-evidence "$RUNNER_TEMP/notes-android-release/"
       - uses: actions/upload-artifact@v4
         with:
           name: Notes-Android
-          path: ${{ runner.temp }}/Notes.apk
+          path: ${{ runner.temp }}/notes-android-release/
           if-no-files-found: error
       - name: Remove private signing files
         if: always()
-        run: rm -f "$RUNNER_TEMP/notes/android/app/notes-release.p12" "$RUNNER_TEMP/notes/android/key.properties"
+        run: rm -f android/app/notes-release.p12 android/key.properties

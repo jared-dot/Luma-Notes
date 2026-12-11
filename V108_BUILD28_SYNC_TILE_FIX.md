@@ -1,0 +1,9 @@
+# 1.0.8+28 — Sync recovery and settled tile seams
+
+- A malformed cloud JSON record is retried once, with DAV revision verification. A repeatedly invalid normal note record produces a specific error, not a raw JSON fragment. A detected truncated HTTP body is treated as a transfer failure.
+- With a valid local record, the existing conflict review offers explicit repair of the unreadable remote revision. Repair requires confirmation, the same local revision and same strong remote ETag, and normal verified upload. No automatic deletion, overwrite, or partial JSON recovery. If neither copy is valid, restore a Nextcloud version or reimport the original document.
+- Both editors render two guard pixels outside each core tile, include neighboring stroke/object geometry in those guards, and clip to the core for compositing. A shared repaint boundary avoids separately filtered tile layers. The content cache key changed; older derived tiles are not reused and age out normally. Memory accounting includes guards.
+- Cache smaller pencil-heavy Notes scenes earlier, allow near-viewport Notes prefetch, retain old textures during compatible LOD changes, avoid disk lookup for append-only jobs, and reject stale board snapshots after rasterization.
+- PDF background images use the independent existing PDF raster path, not the settled ink tile cache. Sync and document schema are unchanged; native wet ink, signing, and user preferences preserved.
+- Existing device report: 600 samples, mean frame span 14.60 ms, p95 48.78 ms, raster mean 6.03 ms, p95 25.22 ms, 1294 tile hits / 3122 misses; 352 strokes / 43001 points. These are pre-change observations, not measured results for build 28.
+- New tests cover padded dimensions and malformed JSON retry / persistent invalid record. Source preflight and Easy Writing Pad checks passed. Flutter SDK and device unavailable; analyzer, Flutter tests, Android build and visual/performance QA remain required.

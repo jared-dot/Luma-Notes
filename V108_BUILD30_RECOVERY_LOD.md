@@ -1,0 +1,9 @@
+# Build 30 — recovery and rendering stabilization
+
+Baseline: Build 29. No signing, native brush or document wire-format changes.
+
+- Import unrestricted picker accepts ZIP-based Luna packages and raw Nextcloud JSON. Validate and decode on an isolate, resolve content-addressed attachment references through the bound account, and offer a separate copy or explicit original-ID restore when no local record exists. The latter does not itself authorize replacing a damaged remote revision; use recovery conflict confirmation and existing conditional DAV PUT/readback.
+- Persist invalid-remote conflicts even if no local record exists. Suppress automatic repeated downloads while the discovered strong ETag is unchanged. Manual sync retries, and changed ETags are checked without the old corruption backoff. Show actual remote ID in diagnostics and recovery instructions.
+- Notes use a stable 128-unit grid; board uses the same base grid with existing overview aggregation. Resolution hysteresis, bounded texture target and fixed bin padding reduce zoom-driven cache churn. Display the precise tile core with guard pixels rather than clipping a separately expanded image; retain compatible previews including pending append tails. Disk cache namespace is bumped so old texture keys are not misused.
+- Limits: overview board aggregation can still change grid size; cold tiles still use vector fallback; fixed tile edge cap may limit sharpness at very high physical zoom. No measured seam elimination or frame-rate guarantee. Existing conditional DAV upload verification retained, not a new staged server-side atomic upload protocol. Missing/truncated original data requires a valid recovered file or Nextcloud version.
+- New tests for resolution hysteresis, raw JSON recovery and corrupt-remote quarantine. Static preflight and writing-pad audit pass. Flutter/Dart/Android SDK unavailable: analyzer, widget tests and APK build must run in CI.

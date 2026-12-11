@@ -1,0 +1,61 @@
+# Notes 1.0.9+58 — release refinement candidate
+
+## Foundation and scope
+
+Built directly on the recovered Build 57 archive, including the Windows platform bridge and both build workflows. Android package identity, signing workflow, dependencies, document schema, native Kotlin implementations, tile/LOD engines, local-first save and Nextcloud sync protocols are preserved. This is a source candidate, not a certified final release. The Build 57 limitations remain applicable except for the specific corrections described here.
+
+## Implemented source changes
+
+| Requirement | Source implementation | Remaining acceptance work |
+|---|---|---|
+| Tablet layout | Shared logical-size phone/tablet/desktop classification; more spacious library grid and margins; animated page navigation sidebar on wide Notes view; page controls docked to the side; wider pen tray; Board minimap moved away from the bottom tools on wide layouts | Full screen-by-screen redesign and device-based portrait, landscape, split-screen and DPI verification are not complete. Narrow controls still need touch-target/overflow testing. |
+| Motion | Existing shared sidebar and glass motion retained; pen popup exit retains its last anchor, ignores interaction during dismissal, and reverses rather than abruptly clearing the portal on externally triggered changes; existing reduced-motion behavior retained | App-wide route, EWP open/close, responsive breakpoint and every popup animation not fully unified or runtime audited. |
+| Long paper | Paper bottom drag grip in logical/screen coordinates; eager pointer ownership and cancellation rollback; min height calculated from stroke positions, text layout, anchored and floating object frames, rotated images and rich table/text-box rows; fit-to-content action with existing page scope; PDF geometry retained; one history entry at end | Physical drag and shrink/reflow tests needed. Legacy orphaned attachment data can conservatively prevent shrink. Table measurement estimates may be conservative. No unrestricted handwritten auto-extension or automatic arbitrary-ink repagination. |
+| Numbered list + photo caret | Preserve the original text caret through private marker insertion using the same insertion boundary; retain typing mode and request text focus instead of forcibly selecting the new attachment; give a terminal private anchor line an editable caret fragment without resetting the ordered-list seed | Exact reported reproduction and pagination/IME/list formatting round trips remain unverified. |
+| Change Style | Shared pen selector slot 6 (Notes) / slot 5 (Board); select then tap again for color/thickness/brush conversion; keep-original mode; swept segment contact and spatial broad phase; one history gesture, cancellation rollback; locked/non-ink objects excluded; sample geometry/pressure preserved; existing renderer/serialization reused | Both editors need live gesture/undo/redo/render/sync validation. Notes partitions ink by revision; Board uses its existing model invalidation path. No claim that all Board work is localized or that dense-gesture performance is measured. EWP switches to an ordinary drawing pen when opened with Change Style selected. |
+| Visual consistency | Existing Glass/Frosted controls, materials and original branding retained; responsive tool widths and shared Change Style icon/feedback | Complete optical icon and surface audit is not finished. |
+| Windows | Preserve existing Windows services; retain device kind through pen move/up/cancel, including inverted pen cancellation; reject non-primary mouse style gestures and desktop drop/keyboard commands during a Board style gesture | Separate native Windows front buffer, prediction, native handoff parity, external Board object clipboard, complete desktop context menus, physical input/DPI/PDF/audio and sync validation remain open. |
+
+The previous tray has five original brush/eraser controls, so the Change Style entry adds a sixth visible control while preserving the eraser (Notes sixth, Board fifth, eraser shifted to sixth on Board). No data-format migration is needed for style changes: existing stroke metadata is edited in place at the document level using copy-on-write maps in Notes and card revision updates in Board. No new ink is created. Explicit conversion changes brush type, not point samples. Existing opacity is retained. For selected style tool, the opacity picker is hidden because the operation does not change opacity.
+
+## Validation performed here
+
+- `python tools/preflight.py`: PASS, 1.0.9+58.
+- `python tools/check_easy_writing_pad.py`: PASS, 8/8 source contracts.
+- `python tools/check_windows_port.py`: PASS, 11/11 source contracts.
+- Python syntax compilation for `tool/*.py`, `tools/*.py`: PASS.
+- YAML parse for both workflows: PASS.
+- Archive integrity and preservation of all original Build 57 entries; original workflow files byte-identical.
+- Seven new Flutter regression cases in `test/build58_release_refinement_test.dart`: swept contact, immutable metadata/undo, spatial candidate filtering, paper bounds, list anchor/caret, responsive classification, and style popup/slot/interruption. Written, NOT executed here. Existing tests retained.
+- Flutter and Dart SDK, Visual Studio and Windows SDK unavailable. Formatting/analyzer, Flutter unit/widget/integration tests, APK and Windows compilation, signed APK update and real device verification NOT RUN. Static scripts are not substitutes for these gates.
+
+## Release acceptance matrix
+
+1. Run both GitHub workflows. Resolve every analyzer, test and compiler error before distributing. Verify Android signing fingerprint and update compatibility. Extract portable Windows ZIP on clean Windows 10/11 machines; launch with adjacent DLLs/assets.
+2. Phone and tablet: test compact portrait/landscape, tablet portrait/landscape, split-screen, keyboard visible and hidden; open library/page sidebars rapidly; test selection/pen trays, popup reversal, color picker, page manager and EWP; verify no duplicated controls or overlays. Windows: repeat with resize, DPI 100/125/150/200%, F11, touchpad, mouse and stylus.
+3. Long paper: drag taller then smaller at 0.5×/1×/2×, cancel a drag, delete bottom content and fit, undo/redo and reopen. Include far-down ink, rotated photos, flow anchors, long tables/text boxes, audio and mixed pages. Verify PDF size unchanged and current/all scope. Back up existing notes before tests.
+4. Numbered and bulleted list: insert a photo in the middle and before the last item, immediately tap before/after and type; test keyboard open across undo/redo, wrap, selection and page overflow. Move/resize/delete photo, undo/redo, close and reopen. Verify list numbering and formatting.
+5. Style: tap selection and tap again for popup; use each color/thickness/brush conversion, keep-original, stylus, finger and mouse; swipe across sparse/short/dense strokes and groups. Ensure locked strokes and nonink objects untouched; no new stroke; one undo per gesture, cancellation and redo correct; save/reopen and sync to Android/Windows.
+6. Compare dense panning/zoom/writing-pad frame reports against the same document and zoom ranges; use prolonged style sweeps and watch for stale tiles/highlighter transitions, native handoff, memory and save pressure. Real 60/120 Hz, long editing and concurrent sync tests pending.
+7. Cross-platform save/reopen, PDF/audio/import/export, file drops, clipboard, offline/conflict and crash-recovery round trips. No new sync/storage format changes in this build. Review Build 57 report for the outstanding platform acceptance gates.
+
+## Explicit remaining gaps
+
+A comprehensive independent audit of every code path and physical UI screen has not been completed; the work targeted the new reported bugs and adjacent paths. Full tablet overhaul, full animation parity including EWP exit transitions, offscreen multi-page drag, full cross-page persistent keyboard client, native Windows accelerated predicted front-buffer ink/handoff and external Board clipboard remain incomplete. Existing asynchronous persistence architecture is retained; incremental page saving is not newly implemented. No frame-rate, latency or production-quality certification is claimed. Treat as a candidate until both CI and real device verification pass.
+
+## Build 58 CI hotfix
+
+The first Android CI run passed source preflight, Writing Pad audit and analyzer (one informational unused import), and reported 280 passed / 2 failed tests. Fixed eager pen popup controller initialization in initState and made the two library navigation layouts mutually exclusive. Existing assertions are retained; added a no-popup disposal regression and extended library coverage across viewport changes. Removed the analyzer's unnecessary import. The Windows CI run failed before source extraction because the Flutter setup action lacked unzip. The external replacement workflow is also included in this archive: it uses the official pinned Flutter release manifest and checksum, native PowerShell extraction, and SDK caching without Git Bash unzip. The prior YAML syntax error reported by GitHub was not reproducible in the locally supplied file. Both corrected source and workflow require CI reruns. Version 1.0.9+58, Android identity and signing workflow are unchanged.
+
+
+### CI hotfix 2
+
+The first hotfix CI reported 282 passing tests and one failure, with no analyzer issues. The remaining library navigation regression occurred after a 900-to-400 logical-pixel viewport change. Library layout and cover geometry now use LayoutBuilder constraints, retaining a single navigation tree and existing animations. The Windows SDK manifest URL had an extra flutter path component; the workflow now uses the official pinned Windows x64 SDK archive and its verified published SHA-256 directly. Both fixes require CI verification; no tests removed, skipped or weakened. Version and Android signing workflow unchanged.
+
+## Hotfix 3 — responsive resize regression
+
+CI for hotfix 2: Dart analyzer found no issues; 282 tests passed, one failed with a 55 px RenderFlex overflow during wide-to-compact library resizing. The old animated wide panel could reserve its previous width (235 px at 900 px viewport) after the viewport shrank to 400 px, leaving 165 px for a 220 px header. This revision removes that panel immediately on compact layout entry, retains keyed library content and preserves ordinary wide sidebar motion. The desktop and page sidebars use immediate compact-width changes as well. The existing library test now checks intermediate resize frames; the existing create-button hit-test warning is non-fatal and that passing test remains unchanged. All test cases are retained. No SDK is installed in this environment and SDK download is unavailable (DNS failure); full Flutter/Windows/Android builds must run in CI. Windows workflow is unchanged from hotfix 2.
+
+## Hotfix 4 — Windows native entry-point compilation
+
+Hotfix 3: user reports Android APK success; Windows CI completed all 283 Flutter tests, source audits and analyzer (no issues). The native release compiler then reported C2082 at generated runner/main.cpp(10,10): redefinition of formal parameter 'instance'. The preparation script injected a HANDLE named instance into wWinMain, which already has an HINSTANCE instance parameter. This revision injects the single-instance vault guard exactly once at the entry-point opening brace, names the handle notes_vault_mutex, and preserves the mutex name, process lifetime, branding and window size. Runner preparation is import-safe so the Windows audit can exercise its real entry-point transform against a fixture matching the conflicting parameter and check the generated runner when available. Host clang++ syntax-only compilation with minimal Win32 stand-ins reproduced the old collision and passed the corrected fixture; this does not compile Windows APIs or native services. Source preflight, Writing Pad audit (8/8), and Windows source audit (12/12 before runner generation) pass. Both workflows, all Flutter/Dart code, native bridge, Android source, dependencies and existing Flutter tests are unchanged from Hotfix 3. Windows release compilation, linking, packaging and runtime remain unverified until CI/device testing. No tests bypassed. Version stays 1.0.9+58.

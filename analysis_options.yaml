@@ -1,0 +1,3 @@
+# Notes uses the standard Dart analyzer without an external lint preset.
+# Keep this file in the source archive so flutter create cannot leave a missing include.
+analyzer: {}

@@ -1,0 +1,16 @@
+# Notes 1.0.4+5 — Native-first personal testing revision
+
+## Implemented in source
+- Native Android live stylus input for all freehand note brushes. Jetpack Ink 1.0.0 authoring and Android motion prediction for ballpoint, fountain and highlighter. Native Android Canvas incremental custom previews for pencil and calligraphy, with the same editable sample format. Creative Board pen uses the native authoring bridge. Historical and final samples are committed; predictions are not saved.
+- Android background raster worker generates completed note ink batches and bounded Creative Board stroke caches. Flutter composites cache images; original vector ink remains available for edit, export, lasso and eraser. Completed cache batches start after eight strokes; pencil grain uses the same seeded algorithm on both sides. Native failures have a vector fallback. Wet stock-brush appearance can differ from saved geometry; verify on device.
+- New PDF imports store one original, content-addressed PDF attachment and page descriptors. Native Android PdfRenderer renders requested pages on demand; thumbnail requests use smaller rasters, and generated PNG files are bounded in an Android cache. Original PDF bytes are synced as a single attachment; page images are not synced. Page deletion prunes unused PDF source references from the saved copy. Original annotation/export behavior is retained in source.
+- Ordinary image attachment Base64 decoding runs in a worker isolate and uses a bounded shared provider cache. Native media playback, worker-based idle saves, incremental local page files, existing per-record DAV sync and existing UI features remain.
+
+## Compatibility decision
+Performance-first experimental personal build. New PDF records are incompatible with older APKs. No old-format migration is required. No cloud data is deleted automatically and the existing DAV namespace is retained. Re-import the original PDF if desired, update both devices before syncing new PDF records, and preserve any annotations you want to keep.
+
+## Still hybrid / not implemented in this revision
+Flutter continues to render UI, text layout, page/attachment placement, vector fallback and export. Native ink caches are Android-generated bitmaps, not a completely native document renderer or a fully persistent Jetpack Ink mesh renderer. Shapes, erasing and lasso still use the editable Flutter path; full native tilt-aware brush geometry is not implemented. Fully lazy notebook hydration, arbitrary floating-object text wrapping, unified cross-tool undo, entirely incremental page serialization and synchronous close-save removal remain incomplete. Existing features are not intentionally removed. Native rendering performance and compatibility have not been measured.
+
+## Verification
+Python build-script syntax, generated scaffold resource/source copying, source delimiter checks, archive integrity, unchanged existing tests, unchanged pubspec/signing certificate verified. Four new PDF source tests are included but not executed. Flutter SDK and Android SDK are not available here: actual Flutter analysis, tests, Kotlin/Android compilation, and Tab S8 device performance remain unverified. This is an internal experimental build, not a release candidate.

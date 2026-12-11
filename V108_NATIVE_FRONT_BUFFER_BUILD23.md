@@ -1,0 +1,22 @@
+# Notes 1.0.8+23 — native front-buffer experiment
+
+Baseline: Build 22. Samsung's public engineering description identifies direct/front-buffer rendering and stylus prediction; its complete private Notes renderer is not public. This revision uses the public AndroidX approach, not Samsung's proprietary code.
+
+## Source changes
+- On Android API 29+, Notes and Creative Board route normal pen, fountain, pencil and calligraphy freehand input at full-detail zoom through one shared native custom preview. `LowLatencyCanvasView` from graphics-core 1.0.3 renders on the AndroidX rendering thread. Custom brush construction no longer requires a separate stock Ink view. Native capture requests unbuffered dispatch, keeps real historical samples and predicts a bounded transient tail using MotionEventPredictor. Only actual captured samples are committed. A conventional Android view is the fallback on detected rendering errors; Flutter remains the fallback when native initialization or interception is unavailable.
+- Each active or awaiting-acknowledgment stroke holds stable 12-segment native pictures and a mutable tail. The render thread clips and clears the dirty region, then replays overlapping pictures in stroke order; it does not redraw the entire saved document. At most four pending/active layers and 256 cached chunks per layer are retained. Beyond this limit the remaining active tail is replayed. The front buffer remains until the Flutter commit acknowledgement; it is not persisted as note content.
+- Match the native pencil's width, deterministic grain seed, pressure/alpha/radius buckets and stable chunk grouping to the existing Dart renderer. Board brush coordinates are transformed to world space before native preview, and the selected brush is captured at stroke start. Prior document data and pressure values are preserved. This is mathematical alignment, not a measured pixel-identical result across Android and Flutter rasterizers.
+- Retain the Build 22 completed-ink LOD, tiled dense page/ink-only board rendering, all-element detail reductions, and existing editor layouts. Do not introduce an explicit completed ink raster switch. Disable unnecessary pen-tray backdrop filtering when Reduce Transparency is enabled or blur is zero. Diagnostics report native front-buffer draws, predicted events, and frame counts over 8.33 ms; exporting refreshes native counters.
+
+## Scope and limitations
+This is a development candidate. The native path is active at full-detail zoom only; low-zoom simplified strokes, highlighter (which blends behind document text), Easy Writing Pad, editing tools, and desktop continue using the existing Flutter paths. Completed ink remains Flutter-rendered; the entire mixed-content document is not yet native or incrementally GPU-texture-backed. Dense settled ink can still exceed the frame budget. Screen-space dirty-region and buffer handoff behavior require real device testing, as do pressure/opacity, UI exclusions, palm rejection and rapid sequential strokes. Front buffer does not guarantee 120 Hz; native frame counts are not latency measurements. No intentional UI redesign, document-format, signing or sync changes.
+
+## References
+- https://news.samsung.com/global/interview-video-a-collaboration-story-told-by-a-samsung-ukraine-researcher-how-the-s-pen-for-foldables-evolved-with-ai-technology
+- https://research.samsung.com/research-papers/Active-Stylus-Input-Latency-Compensation-on-Touch-Screen-Mobile-Devices
+- https://developer.android.com/develop/ui/views/touch-and-input/stylus-input/advanced-stylus-features
+- https://developer.android.com/reference/androidx/graphics/lowlatency/LowLatencyCanvasView
+- https://developer.android.com/jetpack/androidx/releases/graphics
+
+## Validation
+Source preflight and Easy Writing Pad integration checks passed. Changed source delimiter checks and Python syntax checks passed; all previous tests retained (About version assertion updated). ZIP integrity verified. No Flutter/Dart/Android SDK in this environment: Android/Kotlin compilation, dependency resolution, Flutter analyzer/tests and performance remain unverified. Do not label this release stable before CI and hardware tests. Use a copy of a dense document in both editors, test rapid pencil strokes and pen-up at 100% and 400%, then scroll/zoom and export diagnostics. Compare native enabled/disabled and verify front-buffer counters and absence of errors.

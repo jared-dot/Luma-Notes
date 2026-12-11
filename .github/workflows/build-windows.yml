@@ -4,9 +4,6 @@ name: "Build Notes (Windows)"
   workflow_dispatch:
   push:
     branches: [main, master]
-    paths:
-      - 'Notes-source.zip'
-      - '.github/workflows/build-windows.yml'
 
 permissions:
   contents: read
@@ -60,27 +57,21 @@ jobs:
           if (!$vs) { throw 'Visual Studio C++ x64 tools are required' }
           flutter doctor -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Extract source and generate Windows runner
+      - name: Prepare Windows platform from tracked source
         run: |
-          $ErrorActionPreference = 'Stop'
-          $src = Join-Path $env:RUNNER_TEMP 'notes-windows'
-          $zip = Join-Path $env:GITHUB_WORKSPACE 'Notes-source.zip'
-          Expand-Archive -LiteralPath $zip -DestinationPath $src -Force
-          Set-Location $src
           flutter config --enable-windows-desktop
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          flutter create --platforms=windows --org com.luna --project-name notes --no-pub .
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Remove-Item test/widget_test.dart -ErrorAction SilentlyContinue
-          Expand-Archive -LiteralPath $zip -DestinationPath $src -Force
-          python tool/prepare_windows.py
+          python tool/bootstrap_platform.py windows
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           flutter pub get
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Record dependency and build provenance
+        run: python tool/release_evidence.py release-evidence
       - name: Audit and regression tests
-        working-directory: ${{ runner.temp }}/notes-windows
         run: |
           $env:PYTHONUTF8 = '1'
+          python tools/test_build62_infrastructure.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/preflight.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/check_easy_writing_pad.py
@@ -92,12 +83,10 @@ jobs:
           flutter test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compile Windows x64 release
-        working-directory: ${{ runner.temp }}/notes-windows
         run: |
           flutter build windows --release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package portable application and MSVC runtime
-        working-directory: ${{ runner.temp }}/notes-windows
         run: |
           $ErrorActionPreference = 'Stop'
           $release = (Resolve-Path 'build/windows/x64/runner/Release').Path
@@ -117,11 +106,33 @@ jobs:
           }
           Copy-Item README.md (Join-Path $release 'README.md')
           Copy-Item LICENSE-SABER.txt (Join-Path $release 'LICENSE-SABER.txt')
+      - name: Optional Authenticode signing and release evidence
+        env:
+          NOTES_WINDOWS_PFX_BASE64: ${{ secrets.NOTES_WINDOWS_PFX_BASE64 }}
+          NOTES_WINDOWS_PFX_PASSWORD: ${{ secrets.NOTES_WINDOWS_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./tool/windows/release-security.ps1 -Release (Resolve-Path 'build/windows/x64/runner/Release').Path -Evidence (Resolve-Path 'release-evidence').Path
+      - name: Package and checksum portable release
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = (Resolve-Path 'build/windows/x64/runner/Release').Path
+          Copy-Item release-evidence (Join-Path $release 'release-evidence') -Recurse
           $zip = Join-Path $env:RUNNER_TEMP 'Notes-Windows-x64.zip'
           Compress-Archive -Path (Join-Path $release '*') -DestinationPath $zip -Force
-          Get-FileHash -Algorithm SHA256 $zip | Format-List
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          "$hash  Notes-Windows-x64.zip" | Set-Content -Encoding ascii "$zip.sha256"
       - uses: actions/upload-artifact@v4
         with:
           name: Notes-Windows-x64
-          path: ${{ runner.temp }}/Notes-Windows-x64.zip
+          path: |
+            ${{ runner.temp }}/Notes-Windows-x64.zip
+            ${{ runner.temp }}/Notes-Windows-x64.zip.sha256
           if-no-files-found: error
+      - name: Upload release audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Notes-Windows-build-evidence
+          path: release-evidence/
+          if-no-files-found: ignore

@@ -1,0 +1,6 @@
+# Notes 1.0.9+37
+Base: build 36. Safe WebDAV retries on reads and conditional PUT with fresh clients; explicit Keep Local waits for in-flight sync, preserves revision preconditions, persists reviewed remote validator for retry, and logs resolution errors. No data reset or unconditional overwrite. Existing server DNS/locking issues may persist.
+
+Two-row embedded drawing tool controls, circular minimized tray and header mode toggle; automatic collapse after committed strokes; bottom-right text/object controls. Cross-page text selection now includes anchored attachments for highlighting and deletion, plus same-editor object copy/paste. Locked attachments are not deleted. Clipboard still carries plain text externally, and pasted objects are reinserted rather than retaining original mixed-document layout. Crop dialog for new photos uses range sliders with a visual preview. List insertion preserves final paragraph formatting; numbering carries between page views. Existing ink tile renderer, LOD and native bridge are unchanged.
+
+Static source checks passed. No Flutter/Dart executable available: analyzer, compilation, tests and device behavior have not been verified. New test cases are included, not executed.

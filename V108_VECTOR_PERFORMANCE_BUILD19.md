@@ -1,0 +1,8 @@
+# v1.0.8+19 — four-pass vector rendering revision
+
+1. Handoff: use native custom brush preview instead of stock pressure brush for ordinary native ink; remove new-stroke width compensation in Notes and Board; preserve old saved calibration. Retain last observed pressure on ACTION_UP. Pencil grain alpha is now per segment, independent of live chunk size.
+2. LOD: remove explicit completed-ink bitmap caches from both editors. Retain full-pressure vector geometry at every zoom. Board card LOD also considers projected size; exports retain detail. Notes highlighter and ordinary ink use clip bounds. Existing lazy pages and attachment/image LOD remain unchanged.
+3. Performance: retain board ink pictures in local coordinates, reuse across pan and zoom, bound cache to 1024 pictures and release on memory pressure. Notes retain 1024 pictures and 8192 bounds. No completed ink PNG encoding or raster worker scheduling from editors. Native custom preview still uses temporary bitmap tiles for pencil/calligraphy; ordinary pen uses native vector preview. Tradeoff: native custom preview lacks stock motion prediction and dense vector documents may cost more GPU time than bitmap caches.
+4. Validation: static preflight and Easy Writing Pad integration checks pass. Added Flutter live/dry pixel comparison tests (not executed here). Flutter/Dart/Android compilation and real hardware profiling required. No guarantee of sustained 120 FPS.
+
+Device QA: pressure ramp, pen-up at 1x/4x, pencil/calligraphy, long strokes, dark mode, page and board navigation, undo/redo, export, Easy Writing Pad, 200+ cards and dense multipage notes. Profile UI and raster frame times separately against 8.33 ms at 120 Hz.

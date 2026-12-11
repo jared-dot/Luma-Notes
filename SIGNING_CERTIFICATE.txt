@@ -1,0 +1,2 @@
+Public release certificate SHA-256 (not a secret):
+28:3F:B9:04:1F:45:13:48:0F:41:AD:45:91:2C:ED:20:F4:2F:3B:E0:A5:58:24:EC:11:3D:25:29:64:AC:6F:C8

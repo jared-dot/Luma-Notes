@@ -1,0 +1,20 @@
+# Build 22 — rendering and LOD, four additional passes
+
+Baseline: Build 21. Diagnostic report supplied by user: 600 frames; mean span 17.89 ms; p95 94.63 ms; raster mean 9.33 ms and p95 48.89 ms; UI mean 1.15 ms. No save operations were recorded. This is a source candidate, not a measured performance result.
+
+## Pass 13 — actual shared ink LOD
+- Both Notes and Creative Board pass the effective page/board zoom to a common `RenderLod` policy, with device density in geometry tolerance. Zoom tiers: full >= 0.85, adaptive 0.5–0.85, reduced 0.25–0.5, overview < 0.25. Only rendering samples are reduced, with bounded pressure- and position-error checks; stored samples and shapes stay unchanged. Wet Flutter ink uses the same LOD tier as dry ink. Highlighter geometry is also simplified at overview levels. Exports retain full geometry.
+- New board pencil, fountain, and calligraphy strokes use the Notes brush renderer. Existing board strokes without the new brush metadata retain their prior appearance. Native pencil/calligraphy handoff is avoided by using the Flutter path in both editors; Board fountain also uses Flutter. Native normal pen is kept at normal/high zoom; Notes fountain also remains native at full detail. This may increase input latency for the brushes moved to Flutter; verify on device.
+
+## Pass 14 — dense handwriting at high zoom
+- Full point geometry at normal/high zoom. Pencil grain draws batched across 12-sample chunks, with pressure/opacity/radius buckets. Pressure width remains based on the original samples. Grain opacity is quantized and texture composition can differ slightly from Build 21, but wet/dry Flutter paths share the same chunk boundaries.
+- Separate retained vector tiles on dense Notes pages and ink-only Creative Boards, with smaller tiles at high zoom. Tile boundaries clip drawing and isolate repaint of unchanged sections; the Flutter renderer can cache stable layers. No explicit completed-stroke bitmap switching. Mixed-content boards keep per-stroke caching/culling in original drawing order. Dense pages/boards beyond layer-count limits fall back to the ordered vector painter. The engine's actual caching and seam appearance require on-device verification.
+- Bounded retained picture caches (2,048 entries and 120,000 stored samples per editor), bounded geometry and highlighter caches.
+
+## Pass 15 — other content and rendering overhead
+- Notes paper grid density adapts at far zoom, dotted backgrounds use batched points. Non-editing spatial text at tiny projected size renders as simple line silhouettes, and tiny object boxes omit detail without changing layout or hit testing. Text editing retains full text. Notes images use projected-size decode buckets up to 2048 px; PDFs have overview decode sizes and lower sampling quality. Light PDF pages avoid identity color-filter layer. Creative Board card detail LOD and image decode tiers use projected size; high zoom image decode capped at 2048 for memory. Full original assets remain unchanged.
+- No intended toolbar, popup, appearance, signing, sync, or document compatibility redesign. Glass blur is unchanged; it may still contribute to raster cost. A global adaptive frame-time controller and all-content tile renderer for mixed boards are not implemented.
+
+## Pass 16 — validation
+- Source preflight and Easy Writing Pad static checks passed. Changed Dart source delimiter check, local import target checks, Python syntax and archive integrity checked. Added LOD tests (full geometry, pressure peaks, turns) and dense-pencil tile widget regression test. Retained existing Flutter wet/dry pixel equality tests. Flutter/Dart SDK not installed in the environment; analyzer, tests, APK compilation, and device FPS not verified.
+- Device QA: test 100+ overlapping pencil strokes at 100%, 200%, 400% and overview in both editors; watch pen-up, tile seams, pressure and stylus latency; test mixed text/tables/PDF/images and glass settings. Export and reopen notes/boards, undo/redo, and check sync. Compare frame p95 raster and samples above 8.33 ms, not just mean FPS. Sustained 120 FPS is a target, not guaranteed.
