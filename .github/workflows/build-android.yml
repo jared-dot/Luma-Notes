@@ -64,8 +64,10 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           "$signer" verify --print-certs "$apk" | tee "$RUNNER_TEMP/apk-certs.txt"
           expected=$(tail -n 1 SIGNING_CERTIFICATE.txt | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
-          actual=$(sed -nE 's/^Signer #1 certificate SHA-256 digest:[[:space:]]*([0-9A-Fa-f:]+).*$/\1/p' "$RUNNER_TEMP/apk-certs.txt" | tr -d ':' | tr '[:upper:]' '[:lower:]')
-          test "$actual" = "$expected" || { echo '::error::APK certificate mismatch'; exit 1; }
+          # Accept both legacy and scheme-labelled apksigner output. All reported signer digests must match.
+          actual=$(sed -nE 's/^(Signer #[0-9]+ certificate|V[0-9]+ Signer: certificate) SHA-256 digest:[[:space:]]*([0-9A-Fa-f:]+)[[:space:]]*$/\2/p' "$RUNNER_TEMP/apk-certs.txt" | tr -d ':' | tr '[:upper:]' '[:lower:]' | sort -u)
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo '::error::Invalid expected certificate SHA-256'; exit 1; }
+          test "$actual" = "$expected" || { echo '::error::APK certificate mismatch or missing signer digest'; exit 1; }
           mkdir -p "$RUNNER_TEMP/notes-android-release"
           cp "$apk" "$RUNNER_TEMP/notes-android-release/Notes.apk"
           (cd "$RUNNER_TEMP/notes-android-release" && sha256sum Notes.apk > Notes.apk.sha256)
