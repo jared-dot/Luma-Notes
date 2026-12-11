@@ -1,0 +1,101 @@
+name: Build Notes (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'Notes-source.zip'
+      - '.github/workflows/build-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.5'
+          channel: stable
+          cache: true
+      - name: Verify Visual Studio C++ tools
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Visual Studio C++ x64 tools are required' }
+          flutter doctor -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Extract source and generate Windows runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $src = Join-Path $env:RUNNER_TEMP 'notes-windows'
+          $zip = Join-Path $env:GITHUB_WORKSPACE 'Notes-source.zip'
+          Expand-Archive -LiteralPath $zip -DestinationPath $src -Force
+          Set-Location $src
+          flutter config --enable-windows-desktop
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter create --platforms=windows --org com.luna --project-name notes --no-pub .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item test/widget_test.dart -ErrorAction SilentlyContinue
+          Expand-Archive -LiteralPath $zip -DestinationPath $src -Force
+          python tool/prepare_windows.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter pub get
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Audit and regression tests
+        working-directory: ${{ runner.temp }}/notes-windows
+        run: |
+          $env:PYTHONUTF8 = '1'
+          python tools/preflight.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/check_easy_writing_pad.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/check_windows_port.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile Windows x64 release
+        working-directory: ${{ runner.temp }}/notes-windows
+        run: |
+          flutter build windows --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package portable application and MSVC runtime
+        working-directory: ${{ runner.temp }}/notes-windows
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = (Resolve-Path 'build/windows/x64/runner/Release').Path
+          foreach ($required in @('notes.exe','flutter_windows.dll','data/icudtl.dat','data/app.so','data/flutter_assets','icons/notes_0.ico')) {
+            if (!(Test-Path (Join-Path $release $required))) { throw "Missing application file: $required" }
+          }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Visual C++ redistributable location unavailable' }
+          $redist = Get-ChildItem (Join-Path $vs 'VC/Redist/MSVC') -Directory | Where-Object { $_.Name -match '^\d+(\.\d+)+$' } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+          if (!$redist) { throw 'MSVC redistributable directory not found' }
+          $crt = Get-ChildItem (Join-Path $redist.FullName 'x64') -Directory | Where-Object { $_.Name -match '^Microsoft\.VC\d+\.CRT$' } | Select-Object -First 1
+          if (!$crt) { throw 'x64 CRT not found' }
+          Copy-Item (Join-Path $crt.FullName '*.dll') $release -Force
+          foreach ($required in @('msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll')) {
+            if (!(Test-Path (Join-Path $release $required))) { throw "Missing runtime: $required" }
+          }
+          Copy-Item README.md (Join-Path $release 'README.md')
+          Copy-Item LICENSE-SABER.txt (Join-Path $release 'LICENSE-SABER.txt')
+          $zip = Join-Path $env:RUNNER_TEMP 'Notes-Windows-x64.zip'
+          Compress-Archive -Path (Join-Path $release '*') -DestinationPath $zip -Force
+          Get-FileHash -Algorithm SHA256 $zip | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Notes-Windows-x64
+          path: ${{ runner.temp }}/Notes-Windows-x64.zip
+          if-no-files-found: error
