@@ -29,3 +29,10 @@ NOTES_SIGNING_BUNDLE*
 .env.*
 /release-evidence/
 # pubspec.lock is intentionally NOT ignored: commit the resolved app lockfile.
+
+# Local media capture and rendering work directories (finished showcase media is tracked)
+/captures/
+/raw-captures/
+/assets/readme/.work/
+/assets/readme/raw/
+*.pending

@@ -99,7 +99,7 @@ See V104_AUDIT.md for exact changes, local validation and the five device accept
 
 ## v1.0.4 spatial attachment band refinement
 - Run `flutter test test/spatial_attachment_band_test.dart` along with the full suite.
-- See `V104_SPATIAL_REFINEMENT.md` for the implementation scope, unresolved text wrapping, and manual acceptance checklist.
+- See `docs/history/V104_SPATIAL_REFINEMENT.md` for the implementation scope, unresolved text wrapping, and manual acceptance checklist.
 
 ## v1.0.5 fixed-page and unified-history checks
 - Run `flutter analyze` and `flutter test` (including `test/page_flow_v105_test.dart`); build signed release APK.

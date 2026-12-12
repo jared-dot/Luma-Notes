@@ -29,14 +29,14 @@ Use Flutter 3.38.5, Java 17 and Android SDK. Run `python tool/bootstrap_platform
 
 ## CI and release gates
 
-The existing [Android workflow](.github/workflows/build-android.yml) and [Windows workflow](.github/workflows/build-windows.yml) run on the configured branches and can be started manually. Both retain analyzer and full regression tests before release compilation. Do not disable or bypass failing tests.
+The existing [Android workflow](../../.github/workflows/build-android.yml) and [Windows workflow](../../.github/workflows/build-windows.yml) run on the configured branches and can be started manually. Both retain analyzer and full regression tests before release compilation. Do not disable or bypass failing tests.
 
 - `Notes-Android`: signed `Notes.apk`, SHA-256 and available build provenance.
 - `Notes-Windows-x64`: `Notes-Windows-x64.zip` and SHA-256. `Notes-Windows-build-evidence` contains release evidence, including on failures.
 
-The Windows workflow uses the pinned, hash-checked official SDK archive. Optional signing uses `NOTES_WINDOWS_PFX_BASE64` and `NOTES_WINDOWS_PFX_PASSWORD`; without credentials the executable is unsigned. See [release integrity](SECURITY_RELEASE.md).
+The Windows workflow uses the pinned, hash-checked official SDK archive. Optional signing uses `NOTES_WINDOWS_PFX_BASE64` and `NOTES_WINDOWS_PFX_PASSWORD`; without credentials the executable is unsigned. See [release integrity](../releases/SECURITY_RELEASE.md).
 
-Before distribution, inspect CI output and release evidence, verify hashes and signing, install an update over a backed-up existing installation, open representative notes, validate synchronization and conflicts against a test account, and exercise Windows and Android input and layout variants. The current validation state is recorded in [Build 64 Hotfix 1](BUILD64_HOTFIX1_STATUS.md). Historical Build 64 implementation details are retained in [BUILD64_STATUS.md](BUILD64_STATUS.md).
+Before distribution, inspect CI output and release evidence, verify hashes and signing, install an update over a backed-up existing installation, open representative notes, validate synchronization and conflicts against a test account, and exercise Windows and Android input and layout variants. The current validation state is recorded in [Build 64 Hotfix 1](../history/BUILD64_HOTFIX1_STATUS.md). Historical Build 64 implementation details are retained in [BUILD64_STATUS.md](../history/BUILD64_STATUS.md).
 
 ## Windows operation and performance
 
@@ -46,6 +46,6 @@ To measure performance: open Settings → Performance diagnostics, choose an int
 
 ## README visuals
 
-The `assets/readme/` directory contains compressed static source-informed illustrations with synthetic sample content. They are not runtime screenshots. See [artwork provenance and capture instructions](assets/readme/README.md). Keep real future captures anonymized and label their device, theme and build where useful.
+The `assets/readme/` directory contains compressed static source-informed illustrations with synthetic sample content. They are not runtime screenshots. See [artwork provenance and capture instructions](../../assets/readme/README.md). Keep real future captures anonymized and label their device, theme and build where useful.
 
 Created by Jared Alasa-as. Based in part on Saber; see `LICENSE-SABER.txt` and in-app licenses.

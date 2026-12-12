@@ -107,10 +107,12 @@ def tablet_library(portrait=False):
     rail(c,9,8,sidebar-18,h-16);c.pill(w-104,12,40,40,['⌕']);c.pill(w-55,12,40,40,['⋮']);gallery(c,sidebar+24,79,w-sidebar-48,h-110,3 if portrait else 4);c.circle(w-47,h-48,28,GOLD);c.t(w-47,h-48,'+',35,INK,False,'mm');return c
 def tablet_editor(pad=False,style=False):
     c=Canvas(1440,900,'#efeff2');header(c,c.w,'Field notes');page(c,367,72,706,738)
-    c.pill(1367,100,53,220,['⌃','2','—','3','⌄','+']);pens(c,520,775 if not pad else 770,402)
+    c.r(1367,100,53,220,26,'#f5f5f7','#dedee2');
+    for k,label in enumerate(['⌃','2','—','3','⌄','+']):c.t(1393.5,120+k*35,label,17,INK,False,'mm')
+    pens(c,520,775 if not pad else 770,402)
     if pad:
         c.r(530,365,300,86,2,None,GOLD,3);c.r(826,445,8,8,0,GOLD)
-        panel(c,140,535,1160,215);c.t(164,548,'Easy Writing Pad',15,INK,True);c.pill(1148,547,125,30,['3×','4×','×']);c.r(164,590,1112,137,6,'#fffefa','#d6d6d1');handwriting(c,220,630,1.9);c.l([(195,697),(1225,697)],'#d6d6d1',1)
+        panel(c,140,535,1160,215);c.t(164,548,'Easy Writing Pad',15,INK,True);c.pill(1148,547,125,30,['3×','4×','×']);c.r(164,590,1112,137,6,'#fffefa','#d6d6d1');handwriting(c,220,600,1.35);c.l([(195,697),(1225,697)],'#d6d6d1',1)
     if style:
         panel(c,1045,465,330,278);c.t(1067,487,'Change Style',23,INK,True);c.t(1067,530,'Stroke color',15,MUTED);[c.circle(1090+i*45,565,15,co) for i,co in enumerate(COLORS)];c.t(1067,608,'Thickness',16,INK);c.l([(1070,649),(1342,649)],'#d4d4d8',5);c.l([(1070,649),(1194,649)],GOLD,5);c.circle(1194,649,10,GOLD);c.t(1067,681,'Drag across existing ink',14,MUTED)
     return c
@@ -155,5 +157,5 @@ hero=Canvas(1800,1000,'#171719');hero.t(95,70,'N O T E S',39,'#dcb12c',True);her
 # Three device compositions, preserving each platform's aspect ratio.
 for screen,x,y,w,h in [(desktop(),82,314,1115,651),(tablet_library(),790,508,790,440),(phone(False),1460,320,260,530)]:
     im=framed(screen,w,h);hero.r(x-10,y-10,im.width+20,im.height+20,18,'#353538','#55555b',2);hero.im.paste(im,(x,y))
-hero.save('hero.webp')
+hero.save('branding/hero.webp')
 print('Generated 12 static source-informed illustrations.')

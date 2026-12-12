@@ -40,8 +40,8 @@ Derived from the existing 1.0.5+6 source, with existing editor model, storage, s
 5. Back up current Notes records before testing editor updates and `.luna` import/export. Test changes on a copy, and verify sync conflict/restore behavior before replacing the daily app.
 
 ## Additional ink handoff and history navigation revision
-See `V106_INK_POLISH.md` for the updated cache-density policy, native pencil/dry-ink consistency improvements and undo/redo viewport behavior. The source is still uncompiled in this environment.
+See `docs/history/V106_INK_POLISH.md` for the updated cache-density policy, native pencil/dry-ink consistency improvements and undo/redo viewport behavior. The source is still uncompiled in this environment.
 
 ## Build 9 source hotfix
 
-See `V106_BUILD9_FIX.md`. The previous build 8 GitHub analyzer errors in `lib/editor.dart` and `lib/shared_pen_toolbar.dart` were addressed. `tools/preflight.py` is now supplied to prevent the known patterns from returning; Flutter analyzer/test verification is still required.
+See `docs/history/V106_BUILD9_FIX.md`. The previous build 8 GitHub analyzer errors in `lib/editor.dart` and `lib/shared_pen_toolbar.dart` were addressed. `tools/preflight.py` is now supplied to prevent the known patterns from returning; Flutter analyzer/test verification is still required.

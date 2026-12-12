@@ -22,4 +22,4 @@ Get-FileHash -Algorithm SHA256 .\Notes.apk
 Get-AuthenticodeSignature .\notes.exe
 ```
 
-Compare to the SHA-256 accompanying the release, not to a hash supplied by an unrelated source. The current Build 64 Hotfix 1 has not yet been successfully built or signed after the regression correction. No artifact-specific security clearance is claimed. See [current status](BUILD64_HOTFIX1_STATUS.md).
+Compare to the SHA-256 accompanying the release, not to a hash supplied by an unrelated source. The current Build 64 Hotfix 1 has not yet been successfully built or signed after the regression correction. No artifact-specific security clearance is claimed. See [current status](../history/BUILD64_HOTFIX1_STATUS.md).

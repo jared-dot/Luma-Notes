@@ -104,7 +104,7 @@ jobs:
           foreach ($required in @('msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll')) {
             if (!(Test-Path (Join-Path $release $required))) { throw "Missing runtime: $required" }
           }
-          Copy-Item README.md (Join-Path $release 'README.md')
+          Copy-Item docs/releases/INSTALL.md (Join-Path $release 'README.md')
           Copy-Item LICENSE-SABER.txt (Join-Path $release 'LICENSE-SABER.txt')
       - name: Optional Authenticode signing and release evidence
         env:
