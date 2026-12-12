@@ -91,8 +91,17 @@ void main(){
       expect(find.byTooltip('Add page'),findsOneWidget);
       expect(tester.getCenter(find.byTooltip('Paragraph style')).dy,greaterThan(tester.getCenter(find.byTooltip('Close document')).dy));
 
-      await tester.tap(find.byTooltip('Editor focus'));await tester.pump();await tester.pump(const Duration(milliseconds:150));expect(tester.takeException(),isNull);await tester.pumpAndSettle();expect(tester.state(find.byType(NoteEditor)),same(state));
-      await tester.tap(find.byTooltip('Exit editor focus'));await tester.pump();await tester.pump(const Duration(milliseconds:150));expect(tester.takeException(),isNull);await tester.pumpAndSettle();expect(tester.state(find.byType(NoteEditor)),same(state));
+      // Check intermediate frames as well as the settled pane geometry.
+      Future<void> verifyPaneTransition()async{
+        await tester.pump();expect(tester.takeException(),isNull);
+        for(var i=0;i<20;i++){
+          await tester.pump(const Duration(milliseconds:16));
+          expect(tester.takeException(),isNull,reason:'Pane transition frame $i');
+        }
+        await tester.pumpAndSettle();expect(tester.takeException(),isNull);
+      }
+      await tester.tap(find.byTooltip('Editor focus'));await verifyPaneTransition();expect(tester.state(find.byType(NoteEditor)),same(state));
+      await tester.tap(find.byTooltip('Exit editor focus'));await verifyPaneTransition();expect(tester.state(find.byType(NoteEditor)),same(state));
       Future<void> collapse(String tooltip)async{
         final control=find.byTooltip(tooltip);
         final title=find.ancestor(of:control,matching:find.byType(LunaPaneTitle));
@@ -100,7 +109,7 @@ void main(){
         await mouse.addPointer(location:tester.getCenter(title));
         await mouse.moveTo(tester.getCenter(title));await tester.pumpAndSettle();
         expect(control.hitTestable(),findsOneWidget);
-        await tester.tap(control.hitTestable());await tester.pumpAndSettle();
+        await tester.tap(control.hitTestable());await verifyPaneTransition();
         await mouse.removePointer();await tester.pumpAndSettle();
       }
       // Collapse independently, leave focus mode with the same pane state,
