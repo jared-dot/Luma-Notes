@@ -1,5 +1,7 @@
 # Release integrity and security
 
+**Windows launch restriction:** a reported ASR reputation-policy block is unresolved. See [Windows ASR investigation](WINDOWS_ASR.md). Do not disable protection.
+
 Notes' Android and Windows release artifacts are built from the checked-in source. Review the specific build's evidence before distribution. Neither a successful compilation nor a checksum nor a code signature proves a program is free of malware or vulnerabilities.
 
 ## Android

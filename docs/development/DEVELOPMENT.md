@@ -25,7 +25,7 @@ Run `build/windows/x64/runner/Release/notes.exe` with adjacent DLLs and data. Th
 
 ## Android development
 
-Use Flutter 3.38.5, Java 17 and Android SDK. Run `python tool/bootstrap_platform.py android`, `flutter pub get`, the applicable source audits, `flutter analyze --no-fatal-infos --no-fatal-warnings` and `flutter test`. Android release compilation is `flutter build apk --release` after restoring the permanent signing material. The CI workflow requires `NOTES_SIGNING_BUNDLE` and verifies the original public certificate before and after signing. Application ID `com.luna.notes`, versionName `1.0.9`, versionCode `64` for Build 64 Hotfix 1.
+Use Flutter 3.38.5, Java 17 and Android SDK. Run `python tool/bootstrap_platform.py android`, `flutter pub get`, the applicable source audits, `flutter analyze --no-fatal-infos --no-fatal-warnings` and `flutter test`. Android release compilation is `flutter build apk --release` after restoring the permanent signing material. The CI workflow requires `NOTES_SIGNING_BUNDLE` and verifies the original public certificate before and after signing. Application ID `com.luna.notes`, versionName `1.0.9`, versionCode `65` for Build 65.
 
 ## CI and release gates
 
@@ -36,7 +36,7 @@ The existing [Android workflow](../../.github/workflows/build-android.yml) and [
 
 The Windows workflow uses the pinned, hash-checked official SDK archive. Optional signing uses `NOTES_WINDOWS_PFX_BASE64` and `NOTES_WINDOWS_PFX_PASSWORD`; without credentials the executable is unsigned. See [release integrity](../releases/SECURITY_RELEASE.md).
 
-Before distribution, inspect CI output and release evidence, verify hashes and signing, install an update over a backed-up existing installation, open representative notes, validate synchronization and conflicts against a test account, and exercise Windows and Android input and layout variants. The current validation state is recorded in [Build 64 Hotfix 1](../history/BUILD64_HOTFIX1_STATUS.md). Historical Build 64 implementation details are retained in [BUILD64_STATUS.md](../history/BUILD64_STATUS.md).
+Before distribution, inspect CI output and release evidence, verify hashes and signing, install an update over a backed-up existing installation, open representative notes, validate synchronization and conflicts against a test account, and exercise Windows and Android input and layout variants. The current validation state is recorded in [Build 65](../history/BUILD65_STATUS.md). Historical Build 64 implementation details are retained in [BUILD64_STATUS.md](../history/BUILD64_STATUS.md).
 
 ## Windows operation and performance
 

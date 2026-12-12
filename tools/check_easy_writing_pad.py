@@ -11,7 +11,7 @@ checks={
  'coordinate mapping and history': 'easyWritingMapStroke(' in e and 'recordInkAppend(' in e,
  'orientation-aware overview': 'easyWritingLandscapeFraction = .65' in p and 'Orientation.landscape ? easyWritingLandscapeFraction : 1.0' in p and 'easyWritingOverviewZoom(fitWidthZoom,orientation:padOrientation)' in e and 'MediaQuery.orientationOf(ctx)' in e and 'padPrecisionBase' in e,
  'regression tests present': 'fixed four-times fit-width' in t and 'physical pixel budget' in t,
- 'version synchronized': 'version: 1.0.9+64' in (root/'pubspec.yaml').read_text() and "buildNumber = '64'" in (root/'lib/main.dart').read_text(),
+ 'version synchronized': 'version: 1.0.9+65' in (root/'pubspec.yaml').read_text() and "buildNumber = '65'" in (root/'lib/main.dart').read_text(),
 }
 for label,ok in checks.items(): print(('PASS' if ok else 'FAIL')+' '+label)
 if not all(checks.values()): raise SystemExit(1)

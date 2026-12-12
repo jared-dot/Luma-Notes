@@ -70,6 +70,40 @@ class _LunaPopupLayout extends SingleChildLayoutDelegate {
   @override Offset getPositionForChild(Size size,Size child){final left=(centered?anchor.center.dx-child.width/2:anchor.left).clamp(12.0,math.max(12.0,size.width-child.width-12)).toDouble();final topCandidate=above?anchor.top-child.height-6:anchor.bottom+6;final alternate=above?anchor.bottom+6:anchor.top-child.height-6;final top=topCandidate>=12&&topCandidate+child.height<=size.height-12?topCandidate:alternate;return Offset(left,top.clamp(12.0,math.max(12.0,size.height-child.height-12)).toDouble());}
   @override bool shouldRelayout(covariant _LunaPopupLayout old)=>anchor!=old.anchor||above!=old.above||centered!=old.centered||width!=old.width||maxHeight!=old.maxHeight;
 }
+/// A small app-owned choice control using the existing anchored glass route.
+/// Keep the current value in its owning state, including nullable board links.
+class LunaChoiceMenu<T> extends StatelessWidget {
+  const LunaChoiceMenu({super.key,required this.value,required this.items,required this.onChanged,
+    this.isExpanded=false,this.decoration,this.hint='Select'});
+  final T? value;
+  final List<DropdownMenuItem<T>> items;
+  final ValueChanged<T?>? onChanged;
+  final bool isExpanded;
+  final InputDecoration? decoration;
+  final String hint;
+  @override Widget build(BuildContext context){
+    final selected=items.where((e)=>e.value==value).firstOrNull;
+    final enabled=onChanged!=null&&items.isNotEmpty;
+    final control=Builder(builder:(anchor)=>TextButton(
+      style:TextButton.styleFrom(foregroundColor:Theme.of(context).colorScheme.onSurface,
+        minimumSize:const Size(0,40),padding:const EdgeInsets.symmetric(horizontal:8,vertical:4)),
+      onPressed:!enabled?null:()async{
+        final choice=await showLunaPopup<T>(anchor,lunaAnchor(anchor),(ctx,_)=>Column(
+          mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            for(final item in items)Semantics(selected:item.value==value,child:ListTile(
+              dense:true,enabled:item.enabled,title:item.child,
+              trailing:item.value==value?Icon(Icons.check,size:20,color:Theme.of(ctx).colorScheme.primary):null,
+              onTap:!item.enabled?null:(){item.onTap?.call();Navigator.pop(ctx,item.value);}))]),
+          width:260,focusMenu:true);
+        if(choice!=null&&anchor.mounted)onChanged?.call(choice);
+      },child:Row(mainAxisSize:isExpanded?MainAxisSize.max:MainAxisSize.min,children:[
+        Flexible(child:selected?.child??Text(hint,maxLines:1,overflow:TextOverflow.ellipsis)),
+        const SizedBox(width:6),const Icon(Icons.arrow_drop_down,size:22)])));
+    return decoration==null?control:InputDecorator(decoration:decoration!.copyWith(enabled:enabled),
+      isEmpty:false,child:control);
+  }
+}
+
 class LunaFontSizeList extends StatefulWidget{const LunaFontSizeList({super.key,required this.options,required this.current,required this.onSelected});final List<int> options;final int current;final ValueChanged<int> onSelected;@override State<LunaFontSizeList> createState()=>_LunaFontSizeListState();}
 class _LunaFontSizeListState extends State<LunaFontSizeList>{late final ScrollController scroll;@override void initState(){super.initState();scroll=ScrollController(initialScrollOffset:math.max(0.0,(widget.options.indexOf(widget.current)-1)*44.0));}@override void dispose(){scroll.dispose();super.dispose();}@override Widget build(BuildContext context)=>ListView.builder(controller:scroll,shrinkWrap:true,padding:const EdgeInsets.all(4),itemExtent:44,itemCount:widget.options.length,itemBuilder:(ctx,i){final n=widget.options[i];final selected=n==widget.current;return InkWell(borderRadius:BorderRadius.circular(24),onTap:()=>widget.onSelected(n),child:Container(decoration:BoxDecoration(color:selected?Colors.grey.withValues(alpha:.20):Colors.transparent,borderRadius:BorderRadius.circular(24)),padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[Expanded(child:Text('$n',style:const TextStyle(fontSize:17))),if(selected)Icon(Icons.check,color:Theme.of(ctx).colorScheme.primary,size:22)])));});}
 /// Keep the existing menu items and callbacks, but present them on the same
@@ -106,7 +140,7 @@ class HeaderCircle extends StatelessWidget {
   const HeaderCircle({super.key,required this.child,this.filled=false});
   final Widget child;final bool filled;
   static const diameter=36.0,hitSize=44.0;
-  @override Widget build(BuildContext context)=>SizedBox.square(dimension:hitSize,child:Stack(alignment:Alignment.center,children:[IgnorePointer(child:SizedBox.square(dimension:diameter,child:GlassSettings.of(context).liquid?Pill(radius:18,padding:EdgeInsets.zero,tint:filled?Theme.of(context).colorScheme.primary:null,child:const SizedBox.expand()):filled?DecoratedBox(decoration:BoxDecoration(shape:BoxShape.circle,color:Theme.of(context).colorScheme.primary)):DecoratedBox(decoration:BoxDecoration(shape:BoxShape.circle,color:Theme.of(context).colorScheme.surfaceContainerHigh.withValues(alpha:(Theme.of(context).extension<GlassSettings>()??const GlassSettings(18,.55)).opacity),border:Border.all(color:Colors.grey.withValues(alpha:.15)),boxShadow:[BoxShadow(color:Colors.black.withValues(alpha:.06),blurRadius:8,offset:const Offset(0,2))])))),Positioned.fill(child:child)]));
+  @override Widget build(BuildContext context)=>SizedBox.square(dimension:hitSize,child:Stack(alignment:Alignment.center,children:[IgnorePointer(child:SizedBox.square(dimension:diameter,child:GlassSettings.of(context).liquid?Pill(radius:18,padding:EdgeInsets.zero,tint:filled?Theme.of(context).colorScheme.primary:null,emphasizedTint:filled,child:const SizedBox.expand()):filled?DecoratedBox(decoration:BoxDecoration(shape:BoxShape.circle,color:Theme.of(context).colorScheme.primary)):DecoratedBox(decoration:BoxDecoration(shape:BoxShape.circle,color:Theme.of(context).colorScheme.surfaceContainerHigh.withValues(alpha:GlassSettings.of(context).alpha),border:Border.all(color:Colors.grey.withValues(alpha:.15)),boxShadow:[BoxShadow(color:Colors.black.withValues(alpha:.06),blurRadius:8,offset:const Offset(0,2))])))),Positioned.fill(child:child)]));
 }
 Widget headerAction(IconData icon,String label,VoidCallback? action,{bool active=false,bool filled=false})=>Builder(builder:(context)=>HeaderCircle(filled:filled,child:IconButton(tooltip:label,onPressed:action,padding:EdgeInsets.zero,iconSize:20,icon:Icon(icon,color:filled?Colors.white:active?Theme.of(context).colorScheme.primary:null))));
 // Finger/mouse strokes remain uniform. Normalize actual stylus hardware pressure.

@@ -1,116 +1,138 @@
 <div align="center">
-
-<img src="assets/logo.png" width="92" alt="Notes icon" />
+<img src="assets/logo.png" width="90" alt="Notes logo" />
 
 # Notes
 
-### Your thoughts. Your canvas. Your way.
+# Everything on your mind.<br>Beautifully together.
 
-A beautiful space for writing, handwriting, drawing and creative thinking — across your devices.
+Write. Draw. Create. Across your devices.
 
-**[Download for Android](https://github.com/jared-dot/Luma-Notes/releases) · [Download for Windows](https://github.com/jared-dot/Luma-Notes/releases)**
+**[Download for Android](https://github.com/jared-dot/Luma-Notes/releases) &nbsp; · &nbsp; [Download for Windows](https://github.com/jared-dot/Luma-Notes/releases)**
 
-Android phones · Android tablets · Windows x64
+Android phone · Android tablet · Windows x64
 
-<img src="assets/readme/branding/hero.webp" alt="Notes on desktop, tablet and phone" width="100%" />
+<img src="assets/readme/branding/animated-hero.gif" width="100%" alt="Animated Notes product composition across Windows, tablet and phone" />
 
-<sub>Interface illustrations and reconstructed demonstrations throughout this page are based on the current source; they are not live recordings.</sub>
-
-[Watch the introduction](#meet-notes) · [Explore the features](#write-the-way-you-think) · [Get Notes](#get-notes)
-
+<sub>Source-informed animated illustrations with example content; not live recordings.</sub>
 </div>
 
-## Meet Notes
-
-[![Watch the 42-second Notes product tour](assets/readme/branding/product-tour-poster.webp)](assets/readme/videos/notes-product-tour.mp4)
-
-**[Watch or download the 42-second product introduction (MP4)](assets/readme/videos/notes-product-tour.mp4)** — a reconstructed visual tour, not a performance recording.
-
-## One notebook. Three experiences.
-
-### Windows — room to concentrate
-
-A spacious workspace with floating Library and document panes, convenient editing tools and Focus mode when you want the page to yourself.
-
-![Notes desktop workspace and Focus mode](assets/readme/gifs/desktop-focus.gif)
-
-### Tablet — make it your digital notebook
-
-Organize your notebooks in an adaptive Library. Write, sketch and annotate with realistic pens and precise handwriting tools.
-
-![Tablet library with floating sidebar](assets/readme/gifs/tablet-library.gif)
-
-![Tablet handwriting workspace](assets/readme/platforms/tablet-handwriting.webp)
-
-### Phone — capture an idea anywhere
-
-Keep your notebooks close, type a quick thought, sketch a plan or revisit something you started on another device.
-
-<div align="center">
-<img src="assets/readme/platforms/phone.webp" alt="Phone library and note editor" width="68%" />
-</div>
-
-## Write the way you think
-
-Type, format, sketch, and add images or tables on the same page. Choose flexible paper sizes and make room for your ideas as they grow.
-
-![Mixed typing and handwriting demonstration](assets/readme/gifs/typing-and-ink.gif)
-
-## Make your mark
-
-Choose a pen, pencil, highlighter or eraser. Refine your handwriting with Change Style and lasso tools, or zoom into a small area with Easy Writing Pad.
-
-![Change Style demonstration](assets/readme/gifs/change-style.gif)
-
-![Easy Writing Pad demonstration](assets/readme/gifs/easy-writing-pad.gif)
-
-## Think beyond the page
-
-Use Creative Boards for brainstorming, projects, visual collections, checklists and nested boards — ideas don't always need to fit on a sheet of paper.
-
-![Creative Board demonstration](assets/readme/gifs/creative-board.gif)
-
-## A workspace that feels like yours
-
-Give notebooks their own covers. Personalize accent colors, light or dark themes, and Glass or Frosted materials to suit your taste.
-
-![Appearance demonstration](assets/readme/gifs/appearance.gif)
-
-## Your notes, across your devices
-
-Keep your notes locally, with optional Nextcloud synchronization. Open compatible documents across Android and Windows. Input methods and platform-specific features may differ.
-
-## Why Notes exists
-
-After leaving the Samsung ecosystem, I struggled to find an app that treated typing and handwriting equally while allowing me to access my notes across devices.
-
-Inspired by the versatility of Samsung Notes and simplicity of Apple Notes, Notes is my attempt to create that experience without being tied to a particular manufacturer's ecosystem.
-
-## Get Notes
-
-**[Android — get the signed APK](https://github.com/jared-dot/Luma-Notes/releases)**  
-Install the published APK. Back up important notes before updating.
-
-**[Windows — get the portable x64 ZIP](https://github.com/jared-dot/Luma-Notes/releases)**  
-Extract the complete ZIP and open `notes.exe`. Keep the accompanying files together. Review the release's signing status and checksums before running it.
-
-[Installation & troubleshooting](docs/releases/INSTALL.md) · [Release security](docs/releases/SECURITY_RELEASE.md)
-
-If a new release is not yet published, [successful development builds](https://github.com/jared-dot/Luma-Notes/actions) may be available (sign-in may be required; artifacts expire).
-
----
+<br>
 
 <div align="center">
 
-<img src="assets/logo.png" width="48" alt="Notes icon" />
+## Write without limits.
+
+**A page for every kind of thought.**
+
+Type, sketch, format and bring images and tables together in the same notebook.
+
+<img src="assets/readme/gifs/typing-and-ink.gif" width="100%" alt="Rich text and handwriting together" />
+
+</div>
+
+<br>
+
+<div align="center">
+
+## Make your mark.
+
+Find your favorite pen. Refine your handwriting. Get closer with Easy Writing Pad.
+
+<img src="assets/readme/gifs/pen-selection.gif" width="100%" alt="Realistic drawing tools and selected pen" />
+
+<img src="assets/readme/gifs/change-style.gif" width="49%" alt="Change Style on handwriting" /> <img src="assets/readme/gifs/easy-writing-pad.gif" width="49%" alt="Easy Writing Pad magnified handwriting area" />
+
+</div>
+
+<br>
+
+<div align="center">
+
+## Think beyond the page.
+
+Collect ideas, connect thoughts and build a visual workspace with Creative Boards and nested boards.
+
+<img src="assets/readme/gifs/creative-board.gif" width="100%" alt="Creative Board with project cards and a nested board" />
+
+</div>
+
+<br>
+
+<div align="center">
+
+## Big ideas. Any screen.
+
+### More room to think.
+
+Windows — a spacious workspace with floating panes and Focus mode.
+
+<img src="assets/readme/gifs/desktop-focus.gif" width="100%" alt="Windows workspace and Editor Focus" />
+
+<img src="assets/readme/gifs/desktop-scroll.gif" width="100%" alt="Illustration of document navigation on Windows" />
+
+### Your digital notebook.
+
+Tablet — open the Library, pick up a pen and make the page your own.
+
+<img src="assets/readme/gifs/tablet-library.gif" width="100%" alt="Tablet landscape gallery and collapsible library" />
+
+<img src="assets/readme/gifs/tablet-portrait.gif" width="100%" alt="Tablet portrait and landscape notebook compositions" />
+
+### Ideas in your pocket.
+
+Phone — capture a thought, open a notebook and keep creating.
+
+<img src="assets/readme/gifs/phone-notebook.gif" width="85%" alt="Android phone notebook navigation and editor" />
+
+</div>
+
+<br>
+
+<div align="center">
+
+## Beautifully personal.
+
+Make it yours with notebook covers, accent colors, light and dark themes, AMOLED black and adjustable Glass or Frosted materials.
+
+<img src="assets/readme/gifs/appearance.gif" width="100%" alt="Illustrated theme and glass transparency customization" />
+
+</div>
+
+<br>
+
+<div align="center">
+
+## Your notes. Wherever you go.
+
+Keep your notes on your device, with optional Nextcloud sync for compatible documents across devices. Platform features and input behavior may differ.
+
+<img src="assets/readme/gifs/device-continuity.gif" width="100%" alt="The same example notebook on Windows, tablet and phone" />
+
+</div>
+
+<br>
+
+## Made for the experience I missed.
+
+After leaving the Samsung ecosystem, I wanted an app that gave typing and handwriting equal importance and let me access my notes across different devices. Notes is my attempt to create that experience, inspired by Samsung Notes and Apple Notes — independent of either ecosystem.
+
+<br>
+
+<div align="center">
+
+<img src="assets/logo.png" width="72" alt="Notes logo" />
+
+## Meet your new notebook.
+
+**[Download for Android](https://github.com/jared-dot/Luma-Notes/releases) &nbsp; · &nbsp; [Download for Windows](https://github.com/jared-dot/Luma-Notes/releases)**
+
+<sub>Check published releases for availability. Back up before updating. Windows launch may be blocked by a Defender ASR policy; see [security guidance](docs/releases/WINDOWS_ASR.md).</sub>
+
+[Installation](docs/releases/INSTALL.md) · [Security](docs/releases/SECURITY_RELEASE.md) · [Documentation](docs/README.md) · [Feedback](https://github.com/jared-dot/Luma-Notes/issues)
 
 **Created by Jared Alasa-as**  
 A personal passion project, vibe-coded with the assistance of ChatGPT.
 
-Notes is independent and a work in progress. Features and updates are not guaranteed. It is not affiliated with Samsung or Apple.
-
-Based in part on [Saber](https://github.com/saber-notes/saber) · Built with [Flutter](https://flutter.dev/) and open-source contributions.
-
-[Documentation](docs/README.md) · [Development](docs/development/DEVELOPMENT.md) · [Saber license](LICENSE-SABER.txt) · [Feedback](https://github.com/jared-dot/Luma-Notes/issues)
+Based in part on [Saber](https://github.com/saber-notes/saber) ([license](LICENSE-SABER.txt)), built with [Flutter](https://flutter.dev/) and open-source contributions. Independent, not affiliated with Samsung or Apple. Work in progress, with no guaranteed roadmap or update schedule.
 
 </div>

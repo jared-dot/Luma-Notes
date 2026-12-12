@@ -1,22 +1,12 @@
-# Notes v1.0.9 — Android & Windows
+# Notes v1.0.9 — Your thoughts. Your canvas. Your way.
 
-Proposed release tag: `v1.0.9-build64` (checked against GitHub at preparation time; check again before creating it). VersionName 1.0.9, internal build 64. Do not publish until both release workflows pass and the final artifacts have been reviewed.
+Proposed tag: `v1.0.9-build65` (check that it is unused before publishing). Internal version `1.0.9+65`. Release candidate only: new CI and device checks remain pending; Windows ASR launch restriction remains unresolved.
 
-Notes is a personal notebook and creative workspace inspired by the versatility of Samsung Notes and the simplicity of Apple Notes. It combines rich text, handwriting and drawing in one document, with responsive experiences for Android phones, tablets and Windows.
+A personal notebook and creative workspace that brings rich text, handwriting, drawing and visual organization together across Android phones, tablets and Windows.
 
-- Organize notes with notebook covers, folders and pinned documents.
-- Write, draw, highlight and annotate pages or imported PDFs with customizable tools.
-- Work with rich text, tables and attachments, Letter or Long paper, and flexible page navigation.
-- Explore Creative Boards and nested boards for spatial ideas and projects.
-- Use Easy Writing Pad for precise handwriting and customize glass materials, themes, blur and transparency.
-- Keep documents locally with optional Nextcloud synchronization, backup and export.
-- Use a dedicated Windows workspace with collapsible panes, keyboard shortcuts and frame-scheduled wheel scrolling on supported mouse input.
+- Write, sketch, format and annotate on flexible pages with realistic pens and Easy Writing Pad.
+- Explore ideas with Creative Boards, nested boards, notebook covers and folders.
+- Make Notes yours with Glass and Frosted materials, accent colors and light, dark or AMOLED themes.
+- Keep notes locally and optionally synchronize compatible documents through Nextcloud.
 
-## Downloads
-
-- Android: signed `Notes.apk` and checksum.
-- Windows x64: `Notes-Windows-x64.zip` and checksum. Extract the complete package and launch `notes.exe`. Check the artifact's Authenticode status before distribution.
-
-Back up important notes before updating. Android upgrades require the original signing identity. Platform-specific input, rendering and performance vary. Notes is a personal work in progress, with no guaranteed roadmap or update schedule.
-
-Created by Jared Alasa-as, vibe-coded with ChatGPT. Based in part on Saber; see the retained license and in-app acknowledgements.
+Download the published signed APK for Android or the complete portable x64 ZIP for Windows after verification. Back up notes before updating. Platform-specific features differ. Windows launch may be restricted by Defender ASR; see [security guidance](WINDOWS_ASR.md). Notes is an independent work in progress, created by Jared Alasa-as with ChatGPT and based in part on Saber. No guaranteed roadmap or update schedule.

@@ -1,10 +1,5 @@
-# Notes product visuals
+# Notes product artwork
 
-- `branding/` — cross-platform hero using the existing Notes icon.
-- `platforms/` — existing Build 64 H1 source-informed platform illustrations.
-- `features/` — existing source-informed feature illustrations.
-- `gifs/` — seven reconstructed, approximately six-second loops.
-- `videos/` — 42-second product introduction (H.264 MP4).
-- `legacy/` — earlier README-only artwork retained for history where safely relocated.
+The README uses directly embedded looping GIFs. They are reconstructed source-informed illustrations with synthetic content, not live recordings or performance measurements. Build 65 adjusts the illustrated tablet button margins and header alignment and depicts black-tinted glass independently of material opacity. Exact runtime appearance requires real captures after validation.
 
-All interface artwork uses synthetic sample content. None is a live application recording or a performance measurement. See [provenance, regeneration and hosting instructions](../../docs/development/MEDIA.md).
+Run `python assets/readme/render_build65.py` with Pillow, NumPy and CairoSVG from the repository (generation is optional; finished assets are tracked). It uses `render_illustrations.py` and the original `assets/logo.svg`. Existing static artwork, MP4 and selected earlier GIFs are retained. The primary README no longer requires video playback. Respect viewer settings that stop animation. No private files or app vault are used.

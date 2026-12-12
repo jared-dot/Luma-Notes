@@ -24,6 +24,13 @@ if ($env:NOTES_WINDOWS_PFX_BASE64) {
         Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue
     }
 }
+# Evidence from the actual executable, never inferred from configured secrets.
+$versionInfo = (Get-Item -LiteralPath $exe).VersionInfo
+$signatureInfo = Get-AuthenticodeSignature -LiteralPath $exe
+$signer = if ($signatureInfo.SignerCertificate) { $signatureInfo.SignerCertificate.Subject } else { $null }
+$thumbprint = if ($signatureInfo.SignerCertificate) { $signatureInfo.SignerCertificate.Thumbprint } else { $null }
+$timestampSigner = if ($signatureInfo.TimeStamperCertificate) { $signatureInfo.TimeStamperCertificate.Subject } else { $null }
+[ordered]@{file='notes.exe';sha256=(Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLowerInvariant();product=$versionInfo.ProductName;description=$versionInfo.FileDescription;company=$versionInfo.CompanyName;fileVersion=$versionInfo.FileVersion;productVersion=$versionInfo.ProductVersion;copyright=$versionInfo.LegalCopyright;authenticode=$signatureInfo.Status.ToString();signer=$signer;certificateThumbprint=$thumbprint;timestampSigner=$timestampSigner;asrAcceptance='not_tested'} | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $Evidence 'windows-executable.json')
 $files = @(Get-ChildItem $Release -Recurse -File | ForEach-Object {
     $item = $_
     $signature = if ($item.Extension -in '.exe','.dll') { (Get-AuthenticodeSignature -LiteralPath $item.FullName).Status.ToString() } else { 'not_applicable' }

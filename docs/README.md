@@ -4,6 +4,9 @@ Start here for development, testing and releases. Historical reports record what
 
 ## Current status
 
+- [Build 65](history/BUILD65_STATUS.md) — material, tablet and release candidate status.
+- [Windows ASR investigation](releases/WINDOWS_ASR.md) — release restriction and Microsoft submission.
+
 - [Build 64 Hotfix 1](history/BUILD64_HOTFIX1_STATUS.md) — implementation and original validation record.
 - [Repository cleanup and showcase](releases/SHOWCASE_STATUS.md) — latest documentation revision and confirmed baseline CI.
 - [Build 64](history/BUILD64_STATUS.md) — implementation details and outstanding device checks.

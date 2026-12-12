@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'model.dart';
 import 'luna_glass.dart';
+import 'editor.dart' show LunaChoiceMenu;
 import 'native_ink.dart';
 import 'change_ink_style.dart';
 
@@ -158,7 +159,7 @@ class _LunaPenTrayState extends State<LunaPenTray> with SingleTickerProviderStat
   Widget penPopup(){if(current=='eraser')return eraserPopup();return glass(Padding(padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,children:[
     Row(children:[const Spacer(),Text(titleFor(current),style:const TextStyle(fontSize:17,fontWeight:FontWeight.w600)),const Spacer(),IconButton(tooltip:'Favorite this pen',onPressed:(){setState(()=>config['favorite']=!(config['favorite']==true));persist();},icon:Icon(config['favorite']==true?Icons.star:Icons.star_border))]),
     SizedBox(height:68,width:double.infinity,child:CustomPaint(painter:_PenStrokePreview(Color(inkColor),thickness,opacity,Theme.of(context).colorScheme.surfaceContainerHigh))),
-    if(current==changeStyleTool)Padding(padding:const EdgeInsets.only(bottom:8),child:DropdownButton<String>(isExpanded:true,value:styleBrushes.contains(widget.vault.preferences['changeStyleBrush'])?widget.vault.preferences['changeStyleBrush'] as String:'keep',items:[for(final b in styleBrushes)DropdownMenuItem(value:b,child:Text(b=='keep'?'Keep original brush':titleFor(b)))],onChanged:(b){if(b!=null)setState(()=>widget.vault.setPreference('changeStyleBrush',b));})),
+    if(current==changeStyleTool)Padding(padding:const EdgeInsets.only(bottom:8),child:LunaChoiceMenu<String>(isExpanded:true,value:styleBrushes.contains(widget.vault.preferences['changeStyleBrush'])?widget.vault.preferences['changeStyleBrush'] as String:'keep',items:[for(final b in styleBrushes)DropdownMenuItem(value:b,child:Text(b=='keep'?'Keep original brush':titleFor(b)))],onChanged:(b){if(b!=null)setState(()=>widget.vault.setPreference('changeStyleBrush',b));})),
     const Divider(),Row(children:[SizedBox(width:60,child:Text('${(thickness/3.78).toStringAsFixed(1)} mm',style:const TextStyle(fontSize:12))),Expanded(child:Slider(min:.38,max:24,value:thickness.clamp(.38,24).toDouble(),onChanged:(v){setState(()=>config['width']=v);persist();}))]),
     const Divider(),SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[for(final c in [0xff000000,0xffffffff,...recent])Padding(padding:const EdgeInsets.only(right:13),child:colorDot(c)),wheelButton()])),
   ])));}

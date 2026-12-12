@@ -27,12 +27,16 @@ class GlassSettings extends ThemeExtension<GlassSettings> {
 class Pill extends StatelessWidget {
   const Pill({super.key, required this.child, this.radius=28,
     this.padding=const EdgeInsets.symmetric(horizontal:4,vertical:2),
-    this.tint, this.settings});
+    this.tint, this.settings, this.emphasizedTint=false});
   final Widget child;
   final double radius;
   final EdgeInsetsGeometry padding;
   final Color? tint;
   final GlassSettings? settings;
+  /// Only explicit accent controls retain the original minimum tint opacity.
+  /// Decorative tints (including AMOLED black) follow the material setting.
+  final bool emphasizedTint;
+  double effectiveAlpha(GlassSettings g)=>emphasizedTint?g.alpha.clamp(.78,1.0).toDouble():g.alpha;
   static final _filters=<double,ui.ImageFilter>{};
   static ui.ImageFilter _blur(double sigma){
     final cached=_filters[sigma];if(cached!=null)return cached;
@@ -44,7 +48,7 @@ class Pill extends StatelessWidget {
     final dark=Theme.of(context).brightness==Brightness.dark;
     final r=BorderRadius.circular(radius);
     final base=tint??Theme.of(context).colorScheme.surfaceContainerHigh;
-    final alpha=tint!=null ? g.alpha.clamp(.78,1.0).toDouble() : g.alpha;
+    final alpha=effectiveAlpha(g);
     final optical=g.liquid&&alpha<1;
     final fill=base.withValues(alpha:alpha);
     final content=DecoratedBox(decoration:BoxDecoration(
@@ -82,7 +86,7 @@ class _LunaCreateButtonState extends State<LunaCreateButton> {
       duration:g.reduceMotion||MediaQuery.of(context).disableAnimations?Duration.zero:const Duration(milliseconds:180),
       curve:pressed?Curves.easeOutCubic:Curves.easeOutBack,
       child:SizedBox.square(dimension:widget.size,child:Pill(radius:widget.size/2,padding:EdgeInsets.zero,
-        tint:widget.color,child:Material(type:MaterialType.transparency,
+        tint:widget.color,emphasizedTint:true,child:Material(type:MaterialType.transparency,
           child:InkWell(customBorder:const CircleBorder(),
             onHighlightChanged:(value)=>setState(()=>pressed=value),
             onTap:widget.onPressed,child:Tooltip(message:widget.tooltip,
@@ -111,18 +115,14 @@ class LunaAnimatedSidebar extends StatelessWidget {
   }
 }
 
-/// Shared inset navigation material. True black is intentionally opaque in
-/// AMOLED mode, so blur cannot reveal a lighter surface beneath the pane.
+/// Shared inset navigation material. AMOLED changes the theme color, not the
+/// blur, alpha or optical material; Reduce Transparency remains independent.
 class LunaFloatingPane extends StatelessWidget {
   const LunaFloatingPane({super.key,required this.child,this.inset=const EdgeInsets.fromLTRB(8,8,4,8)});
   final Widget child;
   final EdgeInsets inset;
   @override Widget build(BuildContext context){
-    final theme=Theme.of(context),g=GlassSettings.of(context);
-    final black=theme.brightness==Brightness.dark&&theme.scaffoldBackgroundColor==Colors.black;
     return Padding(padding:inset,child:Pill(radius:22,padding:const EdgeInsets.all(3),
-      settings:black?g.copyWith(blur:0,opacity:1,liquid:false):g,
-      tint:black?Colors.black:null,
       child:Material(type:MaterialType.transparency,child:child)));
   }
 }
@@ -162,10 +162,7 @@ class LunaModalSurface extends StatelessWidget {
   const LunaModalSurface({super.key,required this.child,this.padding=const EdgeInsets.symmetric(horizontal:4,vertical:2)});
   final Widget child;final EdgeInsetsGeometry padding;
   @override Widget build(BuildContext context){
-    final theme=Theme.of(context),g=GlassSettings.of(context);
-    final amoled=theme.brightness==Brightness.dark&&theme.scaffoldBackgroundColor==Colors.black;
-    return Pill(radius:24,padding:padding,settings:amoled?g.copyWith(blur:0,opacity:1,liquid:false):g,
-      tint:amoled?Colors.black:null,child:Material(type:MaterialType.transparency,child:child));
+    return Pill(radius:24,padding:padding,child:Material(type:MaterialType.transparency,child:child));
   }
 }
 
