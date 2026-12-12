@@ -1,223 +1,118 @@
 <div align="center">
+  <img src="assets/logo.png" width="104" alt="Notes app icon" />
 
-<img src="assets/logo.png" width="120" alt="Notes app icon"/>
+  # Notes
 
-# N O T E S
+  **Your thoughts. Your canvas. Your way.**
 
-### Beyond the ecosystem. Without compromising creativity.
+  A personal workspace for writing, handwriting and ideas — on Android and Windows.
 
-*Write naturally. Think freely. Create without limits.*
+  ![Android](https://img.shields.io/badge/Android-phone%20%26%20tablet-3DDC84?style=flat-square&logo=android&logoColor=white)
+  ![Windows](https://img.shields.io/badge/Windows-x64-0078D4?style=flat-square&logo=windows&logoColor=white)
+  ![Flutter](https://img.shields.io/badge/Built%20with-Flutter-02569B?style=flat-square&logo=flutter&logoColor=white)
+  ![Status](https://img.shields.io/badge/Personal%20project-work%20in%20progress-DCB12C?style=flat-square)
 
-<br>
+  **[Download from GitHub Releases](https://github.com/jared-dot/Luma-Notes/releases)**
+  · [Features](#features) · [Across devices](#across-devices) · [Installation](#installation) · [About](#about)
 
-<img src="assets/banner.png" width="100%" alt="Notes — Make room for your ideas"/>
+  <img src="assets/readme/hero.webp" width="100%" alt="Illustration of Notes on Windows, tablet and phone" />
 
-<br>
-
-**A little space for everything on your mind.**
-
-![Android](https://img.shields.io/badge/Android-3DDC84?style=flat-square&logo=android&logoColor=white) ![Windows](https://img.shields.io/badge/Windows-0078D4?style=flat-square&logo=windows&logoColor=white) ![Flutter](https://img.shields.io/badge/Flutter-02569B?style=flat-square&logo=flutter&logoColor=white) ![Work in progress](https://img.shields.io/badge/Work%20in%20progress-E0B12C?style=flat-square)
-
-[Our Story](#-the-story-behind-notes) • [Experience](#-the-experience) • [Design](#-designed-around-you) • [Download](#-getting-notes) • [Development](#-development)
-
+  <sub>All interface artwork below is source-informed, static illustration with synthetic sample content. It is not a screenshot or recording of the running app. Some details are simplified; actual appearance and platform behavior may differ.</sub>
 </div>
 
----
+## A note-taking space without the ecosystem lock-in
 
-## ✦ The Story Behind Notes
+After leaving the Samsung ecosystem, I struggled to find an app that gave equal importance to typing and handwriting, while still allowing my notes to synchronize across different devices. Some apps were excellent for text. Others were excellent for handwriting. I wanted both, in one place.
 
-After leaving the Samsung ecosystem, I struggled to find a note-taking app that offered the same flexibility and experience as Samsung Notes.
+Notes began as a personal project inspired by the versatility of Samsung Notes and the interface simplicity of Apple Notes. It is my attempt to bring notebook organization, flexible editing and a creative canvas together, without tying that experience to a particular device manufacturer.
 
-Many note-taking apps are excellent for typing, while others are designed primarily for handwriting and drawing. However, finding an app that gives equal importance to both — while allowing notes to synchronize across different devices — proved difficult.
+## Across devices
 
-**That's why I started building Notes.**
+### Windows · A workspace for getting things done
 
-The idea is simple: a unified workspace where typing, handwriting, drawing, and creative thinking coexist naturally, without being tied to a particular device manufacturer's ecosystem.
+<img src="assets/readme/platforms/windows-workspace.webp" width="100%" alt="Illustration of floating desktop Library and document panes, an active note and the formatting toolbar" />
 
-Inspired by the versatility of Samsung Notes and the visual simplicity of Apple Notes, Notes is my personal attempt to recreate the experience I've been missing while exploring ideas of my own.
+Work with a collapsible Library, an independently sized document list and a live editor. Floating controls keep the page at the center of the experience. Use keyboard shortcuts, mouse-wheel scrolling, cursor-anchored zoom and desktop context menus. Windows pen input uses the shared Flutter ink renderer with native pressure samples; Android's native front-buffer ink acceleration is not available on Windows.
 
-Something clean, flexible, customizable, and enjoyable to use.
+<img src="assets/readme/platforms/windows-focus.webp" width="100%" alt="Illustration of Windows Editor Focus mode with navigation panes hidden" />
 
-<div align="center">
+**Make room to concentrate.** Hide the surrounding panes with Editor Focus and return to your workspace when you need it.
 
-**Not just a text editor. Not just a drawing app.**
+### Android tablet · A notebook and a canvas
 
-*One workspace for the different ways we think.*
+<img src="assets/readme/platforms/tablet-library.webp" width="100%" alt="Illustration of the landscape tablet Library with floating sidebar, covers, upper-right search and floating creation button" />
 
-</div>
-
----
-
-## ✦ The Experience
+The tablet Library adapts to the available screen, with a floating collapsible sidebar, notebook covers and a gallery designed to keep its column count stable through sidebar transitions. Write, draw or type on a larger page with touch-oriented controls and a compact vertical page navigator in wide layouts.
 
 <table>
-<tr>
-<td width="50%" valign="top">
-<img src="assets/editor.png" width="100%" alt="Source-based Notes editor illustration"/>
-<h3>📝 Write naturally</h3>
-Typing and handwriting shouldn't have to exist separately. Combine rich text, handwritten notes, sketches, and annotations within a flexible workspace.
-</td>
-<td width="50%" valign="top">
-<img src="assets/creative-board.png" width="100%" alt="Source-based Creative Board illustration"/>
-<h3>🎨 Think freely</h3>
-Not every idea fits neatly onto a page. Explore concepts, brainstorm, and express your creativity beyond the boundaries of traditional notebooks.
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<img src="assets/handwriting.png" width="100%" alt="Source-based Easy Writing Pad illustration in dark mode"/>
-<h3>✏️ Make it personal</h3>
-Everyone has their own way of taking notes. Customize your writing tools, paper styles, colors, and appearance to suit yours.
-</td>
-<td width="50%" valign="top">
-<img src="assets/library.png" width="100%" alt="Source-based Notes library illustration"/>
-<h3>📂 Keep it together</h3>
-A personal workspace for your notes, documents, sketches, and everything in between, with optional Nextcloud synchronization.
-</td>
-</tr>
+  <tr>
+    <td width="66%" align="center"><img src="assets/readme/platforms/tablet-handwriting.webp" width="100%" alt="Tablet landscape illustration with five-pen tray and vertical page controls" /><br/><sub>Landscape handwriting workspace</sub></td>
+    <td width="34%" align="center"><img src="assets/readme/platforms/tablet-portrait.webp" width="100%" alt="Portrait tablet Library illustration" /><br/><sub>Portrait Library</sub></td>
+  </tr>
 </table>
 
-<div align="center">
+### Android phone · Capture an idea wherever you are
 
-<sub>Illustrations reconstructed from the app's Flutter source, with example content. These are not actual device screenshots. They depict an earlier interface; current controls and layouts may differ.</sub>
+<p align="center"><img src="assets/readme/platforms/phone.webp" width="78%" alt="Two phone illustrations showing the notebook gallery and mixed-media note editor" /></p>
 
-</div>
+A compact, touch-first Library and editor put your notes within reach. Organize notebooks, type formatted notes and annotate pages, using the same document format as the larger workspaces. Layouts respond to the available logical viewport, including split-screen.
 
-### One workspace, different devices
+## Features
 
-| Android | Windows |
-|---|---|
-| Touch-first phone and tablet layouts | Three-pane desktop workspace |
-| Native Android ink and realistic writing tools | Collapsible library and independent document list |
-| Easy Writing Pad for precise handwriting | Floating formatting controls and page navigation |
-| Notebook covers and Creative Boards | Editor Focus mode and dedicated desktop Settings |
+### Write the way you think
 
-Both platforms share the document format, rich-text editing, notebook organization, Creative Boards, local-first storage and optional Nextcloud synchronization. Platform-specific capabilities and performance may differ.
+<img src="assets/readme/features/mixed-note.webp" width="100%" alt="Illustrated notebook page combining formatted text, highlighting and synthetic handwriting" />
 
----
+Rich-text editing and word wrapping, handwritten annotations, drawings and movable attachments share the page. Add tables, text boxes, images and audio; import PDFs for annotation. Choose Letter or Long paper, customize individual pages and use continuous or page-by-page navigation. Text can flow across pages where the document layout permits it.
 
-## ✦ Designed Around You
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="assets/readme/features/easy-writing-pad.webp" width="100%" alt="Illustration of Easy Writing Pad with magnified writing area and yellow target region" /><h3>Write with precision</h3>Easy Writing Pad magnifies a small region of the page, helping with precise handwriting and drawing. Android supports native pressure-sensitive ink on compatible devices.</td>
+    <td width="50%" valign="top"><img src="assets/readme/features/change-style.webp" width="100%" alt="Illustration of ink style controls on a tablet note" /><h3>Make your mark</h3>Switch among pen, fountain pen, pencil, highlighter and eraser. Use lasso selection, hold-to-shape and Change Style to edit existing ink. The illustrated styling panel is a simplified representation of the shared controls.</td>
+  </tr>
+</table>
 
-Notes is built around the belief that a note-taking app should adapt to the user, not the other way around.
+### Think beyond the page
 
-| Philosophy | The idea |
-|---|---|
-| 🖋️ **Natural expression** | Give typing, handwriting, and drawing equal importance. |
-| 🪄 **Thoughtful design** | Keep the interface modern, intuitive, and visually enjoyable. |
-| 🎨 **Personalization** | Create an experience that reflects individual preferences. |
-| ☁️ **Connected workspace** | Keep notes accessible across devices through synchronization. |
-| 🔒 **Local-first** | Give users greater control over their notes with local storage and Nextcloud integration. |
-| 📱 **Beyond ecosystems** | Reduce dependence on a particular device manufacturer. |
-| ♾️ **Creative freedom** | Allow ideas to grow beyond traditional notebook pages. |
+<img src="assets/readme/features/creative-board.webp" width="100%" alt="Illustration of a Creative Board with connected cards, checklist, nested board and minimap" />
 
----
+Creative Boards give ideas room to grow. Arrange notes, checklists, references, images and other objects on a spatial canvas. Connect related ideas, organize nested boards and use the minimap to explore larger projects. Boards and notebooks share the same Library and local storage.
 
-## ✦ Beyond the Ecosystem
+### A workspace that feels like yours
 
-Your notes shouldn't have to stay behind when you switch devices.
+<img src="assets/readme/features/appearance.webp" width="100%" alt="Illustration of dark Appearance settings with glass material, transparency, blur and accent options" />
 
-One of the main motivations behind Notes is to create a more flexible note-taking experience that isn't dependent on a specific manufacturer's ecosystem.
+Choose a light, dark or AMOLED appearance, adjust accent colors, and customize the Frosted or Glass material, blur and transparency. Reduce motion and transparency if you prefer a simpler interface. Journal, hardcover and spiral covers help distinguish your notebooks and boards at a glance.
 
-With a local-first approach and Nextcloud synchronization, Notes aims to give users greater control over where their notes are stored and how they access them.
+### Keep your notes together
 
-The goal isn't simply to recreate Samsung Notes, but to capture what makes that experience enjoyable while exploring a more independent and customizable alternative.
+- **Local-first:** documents remain on your device without requiring a cloud account.
+- **Optional Nextcloud synchronization:** connect your own Nextcloud account to synchronize compatible documents. Conflicting revisions require review; neither version is automatically overwritten in a conflict.
+- **Organization and recovery:** folders, pinned and frequently opened notes, Recently Deleted, undo/redo, backups and import/export options.
+- **Portable content:** shared document format across Android and Windows; PDF import and page export, including all-page PNG archives.
 
----
+Platform-specific rendering, input methods, accessibility and performance differ. These features are implemented in source; device compatibility and release validation are not universal guarantees.
 
-## ✦ Getting Notes
+## Installation
 
-Check [GitHub Releases](https://github.com/jared-dot/Luma-Notes/releases) for published downloads, or [GitHub Actions](https://github.com/jared-dot/Luma-Notes/actions) for artifacts from successful development builds. Development artifacts may require signing in to GitHub and may expire.
+Visit **[GitHub Releases](https://github.com/jared-dot/Luma-Notes/releases)** for published versions. If the newest release is not yet available, see the release status before using development artifacts.
 
-| Platform | Artifact |
-|---|---|
-| Android | `Notes-Android` — signed APK and release checksum |
-| Windows | `Notes-Windows-x64` — portable desktop package and release checksum |
+| Android | Windows x64 |
+|:---|:---|
+| Download the signed `Notes.apk` from a published release. | Download `Notes-Windows-x64.zip` from a published release. |
+| Install the APK using Android's normal installation process. Updates require the same application ID and signing certificate. | Extract the entire ZIP to a writable folder. Keep the EXE, DLLs, `data` and `icons` together, then launch `notes.exe`. |
+| Back up important notes before updating. | Back up important notes before updating. Verify the published SHA-256 and review signing evidence. |
 
-On Windows, extract the portable package and keep the executable, DLLs and data together. Back up important notes before updating. See [release security information](SECURITY_RELEASE.md) for verification and signing details.
+**Windows signing:** releases can be unsigned unless a legitimate Authenticode signing certificate has been configured. Check the specific artifact's signature and checksum. A successful build or a signature does not guarantee antivirus clearance. See [release integrity and security](SECURITY_RELEASE.md). Do not bypass security warnings or malware detections.
 
----
+Development packages may also be available from [GitHub Actions](https://github.com/jared-dot/Luma-Notes/actions). Artifacts can expire and may require signing in; only use artifacts from successful builds. The [development guide](DEVELOPMENT.md) describes the source build process.
 
-## ✦ Development
+## About
 
-> [!IMPORTANT]
-> **Notes is a work in progress.**
->
-> This is an independent personal passion project, not a finished commercial product. Bugs, performance issues, experimental features, and unfinished functionality are to be expected.
+**Created by Jared Alasa-as.** A personal project vibe-coded with the assistance of ChatGPT.
 
-Notes is developed in my spare time, at my own pace.
+Notes is an independent work in progress, developed around my own needs and available time. Bugs and unfinished features are possible. I don't have a guaranteed roadmap, update schedule or commitment to future features. Feedback is welcome through [GitHub Issues](https://github.com/jared-dot/Luma-Notes/issues), but not every request can be addressed.
 
-My main focus is improving the existing experience, fixing bugs, refining performance, and making the application more enjoyable to use. New features may occasionally be introduced whenever inspiration strikes.
+Notes is based in part on [Saber](https://github.com/saber-notes/saber), an open-source note-taking project. The retained Saber license is available in [LICENSE-SABER.txt](LICENSE-SABER.txt); additional dependency notices are available in the app's About and Licenses screens. Samsung Notes and Apple Notes inspired the experience, but Notes is not affiliated with either company. Built with [Flutter](https://flutter.dev/) and open-source libraries; Nextcloud integration is optional.
 
-There is no fixed development roadmap, update schedule, or guarantee of future updates.
-
-The application may change significantly as development continues.
-
-### Building from source
-
-Notes now uses a conventional Git repository. Android and Windows builds run directly from checked-in source through GitHub Actions, with native platform preparation scripts and shared Flutter code.
-
-For setup, local builds, CI, persistent Android signing and performance diagnostics, see the [Development Guide](DEVELOPMENT.md). For current implementation and validation limitations, see [Build 63 status](BUILD63_STATUS.md).
-
----
-
-## ✦ Behind the Project
-
-### Built with curiosity.
-
-Notes is proudly vibe-coded with the assistance of ChatGPT.
-
-This project is an ongoing exploration of creativity, technology, and AI-assisted development. It began with a personal need and grew into an opportunity to experiment, learn, and create something useful.
-
-Rather than trying to compete with established commercial note-taking applications, Notes is simply my attempt to build something that fits the way I like to take notes.
-
-And perhaps something that others who have left the Samsung ecosystem might find useful too.
-
----
-
-## ✦ Feedback
-
-Bug reports, suggestions, and constructive feedback are always appreciated.
-
-However, as this is a personal project developed in my spare time, not every issue or feature request may be addressed.
-
-Thank you for understanding and for taking an interest in Notes.
-
----
-
-## ✦ Acknowledgements
-
-Notes would not have been possible without the work and inspiration of others.
-
-- **[Saber](https://github.com/saber-notes/saber)** — the open-source foundation that helped make this project possible. See [Saber's license](LICENSE-SABER.txt).
-- **Samsung Notes** — the inspiration behind combining typing and handwriting into a unified experience.
-- **Apple Notes** — an inspiration for visual simplicity and interface design.
-- **Flutter & the open-source community** — the technologies and contributions that make projects like this possible.
-- **ChatGPT** — for assisting throughout the development, experimentation, and creative process.
-
-Notes is an independent project and is not affiliated with Samsung or Apple.
-
----
-
-<div align="center">
-
-<img src="assets/logo.png" width="64" alt="Notes app icon"/>
-
-# N O T E S
-
-**Your thoughts. Your canvas. Your way.**
-
-*Inspired by what I missed.*
-
-*Built around what I wanted.*
-
-*Created for the freedom to choose.*
-
-<br>
-
-**Created by Jared Alasa-as**
-
-Made with 💛 and ChatGPT.
-
-*An independent passion project — always a work in progress.*
-
-</div>
+<p align="center"><img src="assets/logo.png" width="48" alt="Notes logo" /><br/><sub>Inspired by what I missed. Built around what I wanted.</sub></p>

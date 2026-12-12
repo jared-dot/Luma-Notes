@@ -112,7 +112,13 @@ void main(){
       v.save(note);v.save(board);v.setPreference('pin-${board['id']}',true);
       await tester.binding.setSurfaceSize(const Size(900,800));
       await tester.pumpWidget(MaterialApp(home:Library(vault:v,sync:s)));await tester.pumpAndSettle();
-      expect(find.byType(LunaGlassEdge),findsOneWidget);expect(find.byType(PinnedHeaderSliver),findsOneWidget);
+      // Build 64 places the tablet header outside the collection. Verify the
+      // full-width shared gradient, not an obsolete internal sliver type.
+      expect(find.byType(LunaGlassEdge),findsOneWidget);
+      final edge=tester.getRect(find.byType(LunaGlassEdge));
+      final viewport=tester.getRect(find.byType(Scaffold));
+      expect(edge.left,closeTo(viewport.left,1));
+      expect(edge.right,closeTo(viewport.right,1));
       expect(find.byType(StationeryCover),findsNWidgets(2));expect(find.byType(Card),findsNothing);
       expect(find.widgetWithText(ListTile,'Home').evaluate().single.widget,isA<ListTile>().having((w)=>w.selected,'selected',true));
       await tester.tap(find.widgetWithText(ListTile,'Notes'));await tester.pumpAndSettle();
@@ -129,6 +135,8 @@ void main(){
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.takeException(),isNull,reason:'No overflow during the resize transition');
       await tester.pumpAndSettle();
+      // The compact phone path still uses its original pinned header.
+      expect(find.byType(PinnedHeaderSliver),findsOneWidget);
       await tester.tap(find.byTooltip('Folders').hitTestable());await tester.pumpAndSettle();
       expect(find.widgetWithText(ListTile,'Home'),findsOneWidget);
       expect(find.widgetWithText(ListTile,'Notes').hitTestable(),findsOneWidget);

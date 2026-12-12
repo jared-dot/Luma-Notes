@@ -1,19 +1,22 @@
-# Build 63 — Floating workspace and desktop interaction refinement
+# Notes v1.0.9 — Android & Windows
 
-- Inset rounded navigation panes across the Windows workspace, large-screen Android Library and wide Settings navigation.
-- Hover/focus-revealed pane controls, tablet header tap, Library-based list restoration, fixed gallery density during pane transitions, yellow creation and collapsible search.
-- Native Windows caption theming, pointer-anchored context menus, selection shortcut routing and single-click desktop settings switches.
-- Restored landscape-tablet header fades; normalized appearance controls and black AMOLED navigation surfaces.
-- Edge-driven Long paper resize scrolling, retained compact realistic pen geometry and existing editor engines.
+Proposed release tag: `v1.0.9-build64` (checked against GitHub at preparation time; check again before creating it). VersionName 1.0.9, internal build 64. Do not publish until both release workflows pass and the final artifacts have been reviewed.
 
-See [BUILD63_STATUS.md](BUILD63_STATUS.md) for scope, actual validation and outstanding runtime checks.
+Notes is a personal notebook and creative workspace inspired by the versatility of Samsung Notes and the simplicity of Apple Notes. It combines rich text, handwriting and drawing in one document, with responsive experiences for Android phones, tablets and Windows.
 
-# Build 62 — Performance diagnostics, compact controls and Git development
+- Organize notes with notebook covers, folders and pinned documents.
+- Write, draw, highlight and annotate pages or imported PDFs with customizable tools.
+- Work with rich text, tables and attachments, Letter or Long paper, and flexible page navigation.
+- Explore Creative Boards and nested boards for spatial ideas and projects.
+- Use Easy Writing Pad for precise handwriting and customize glass materials, themes, blur and transparency.
+- Keep documents locally with optional Nextcloud synchronization, backup and export.
+- Use a dedicated Windows workspace with collapsible panes, keyboard shortcuts and frame-scheduled wheel scrolling on supported mouse input.
 
-- Direct source-based Android and Windows CI, pinned SDK, preserved Android signing and release packaging.
-- Windows DXGI adapter, nominal monitor mode and memory diagnostics; independent framework cadence recording and explicit unavailable metrics.
-- Restored compact realistic pen geometry; removed font-family selectors without changing saved font attributes; reduced floating toolbar spacing and refined shared surface styling.
-- Windows focused clipboard routing, bounded PNG/DIB import, basic rich HTML and Creative Board clipboard integration.
-- Release provenance, checksums, advisory inventory, optional Authenticode and available Defender scanning.
+## Downloads
 
-Source candidate: see BUILD62_STATUS.md for actual validation and outstanding implementation/device checks.
+- Android: signed `Notes.apk` and checksum.
+- Windows x64: `Notes-Windows-x64.zip` and checksum. Extract the complete package and launch `notes.exe`. Check the artifact's Authenticode status before distribution.
+
+Back up important notes before updating. Android upgrades require the original signing identity. Platform-specific input, rendering and performance vary. Notes is a personal work in progress, with no guaranteed roadmap or update schedule.
+
+Created by Jared Alasa-as, vibe-coded with ChatGPT. Based in part on Saber; see the retained license and in-app acknowledgements.

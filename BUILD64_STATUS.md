@@ -1,3 +1,5 @@
+> **Current revision:** [Build 64 Hotfix 1 — release candidate](BUILD64_HOTFIX1_STATUS.md). Both original Build 64 CI jobs failed a legacy tablet-header assertion after 321 passing tests. This is the historical implementation report. The current one-click updater uses Windows PowerShell, not Python. Follow DEVELOPMENT.md for current source-build instructions.
+
 # Build 64 — targeted source candidate
 
 Baseline: Luma-Notes commit `f03cc96d09b08fb50d8e11936afd519d856bac94` (Build 63 Hotfix 1). Version 1.0.9+64. This delivery applies guarded source transformations to the matching local Git checkout; it is not a compiled release or a full repository archive. No remote commit/push. Existing workflows, permanent signing, README and platform native source are not changed.

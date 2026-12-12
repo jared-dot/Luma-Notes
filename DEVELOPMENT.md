@@ -1,16 +1,10 @@
 # Notes — Development guide
 
-Local-first notebook and spatial canvas inspired by Samsung Notes and Apple Notes, built with Flutter and based in part on Saber. Android and Windows share the document format, handwriting, rich text, Creative Boards, Easy Writing Pad and optional per-note Nextcloud synchronization. Work in progress. This guide describes the Git-based development workflow introduced in Build 62.
+Local-first notebooks and Creative Boards, built with Flutter. The tracked Git repository is the source of truth: `lib/`, `test/`, `tool/`, `tools/`, `pubspec.yaml`, documentation and `.github/workflows/`. Android and Windows CI build directly from the checkout. Preserve Git history and repository secrets. Never commit generated platform builds, private signing files, vaults or passwords.
 
-## Development: normal Git repository
+## Local Windows development
 
-The repository now tracks `lib/`, `test/`, `tool/`, `tools/`, `pubspec.yaml`, documentation and `.github/workflows/` directly. Both workflows build checked-out files. The old `Notes-source.zip` is no longer a build input. Keep the existing Git history and repository secrets.
-
-For a one-time migration from the old archive-only repository, clone or open the existing repository, check that unrelated changes are committed or backed up, create a branch, and copy the Build 62 source tree into its root (including hidden `.github` and `.gitignore`). Do not replace `.git`. Remove the obsolete tracked source archive with `git rm Notes-source.zip` if it is still tracked. Review `git status` and `git diff --stat`, then stage and commit the source and workflows. Push normally, review the branch and merge when ready. Both workflows run on pushes to main/master or manually via Actions. No force-push or history rewrite is needed.
-
-### Local Windows build
-
-Install Flutter **3.38.5**, Python 3, Visual Studio 2022 Desktop development with C++, and a Windows 10/11 SDK. From the repository root in PowerShell:
+Install Flutter **3.38.5**, Python 3 (for developer bootstrap and audit scripts), Visual Studio 2022 Desktop development with C++, and a Windows SDK. Python is **not** needed for the PowerShell repository updater or for end-user installation.
 
 ```powershell
 flutter config --enable-windows-desktop
@@ -25,27 +19,33 @@ flutter test
 flutter build windows --release
 ```
 
-The bootstrap creates only the missing platform directory from the pinned SDK in a temporary directory and installs the tracked native source. It never overwrites `lib/` or `test/`. The generated `windows/` and `android/` scaffolds are ignored; native source and integration scripts under `tool/` are canonical. If native preparation changes, move the generated platform directory aside after backing up signing material, then rerun bootstrap. Do not manually edit generated platform files without moving the change into the canonical source. Commit the first successfully resolved `pubspec.lock` (not available in the previous source archive) to pin transitive dependencies.
+The bootstrap creates missing generated platform scaffolds using the pinned SDK. It installs the tracked native sources and refuses to overwrite stale generated platform trees. Native source and scripts under `tool/` are canonical. If regeneration is required, back up signing material and move the old generated directory aside. Keep the resolved lockfile under review to pin transitive dependencies.
 
-Run `build/windows/x64/runner/Release/notes.exe` with its adjacent DLLs and data. For distribution use the CI portable artifact, which includes the required MSVC runtime.
+Run `build/windows/x64/runner/Release/notes.exe` with adjacent DLLs and data. The CI package includes required MSVC runtime files.
 
-### Android
+## Android development
 
-Use Flutter 3.38.5, Java 17 and Android SDK. Run `python tool/bootstrap_platform.py android`, `flutter pub get`, the source audits, analyzer and tests. The existing `NOTES_SIGNING_BUNDLE` GitHub secret remains required for a release APK; the workflow verifies the original public certificate before and after signing. Do not commit signing files or passwords. Application ID `com.luna.notes`, versionName `1.0.9`, versionCode `63`. Use the signed CI artifact to update existing installations without clearing data.
+Use Flutter 3.38.5, Java 17 and Android SDK. Run `python tool/bootstrap_platform.py android`, `flutter pub get`, the applicable source audits, `flutter analyze --no-fatal-infos --no-fatal-warnings` and `flutter test`. Android release compilation is `flutter build apk --release` after restoring the permanent signing material. The CI workflow requires `NOTES_SIGNING_BUNDLE` and verifies the original public certificate before and after signing. Application ID `com.luna.notes`, versionName `1.0.9`, versionCode `64` for Build 64 Hotfix 1.
 
-## GitHub Actions artifacts
+## CI and release gates
 
-- **Build Notes (Android)** → `Notes-Android` containing `Notes.apk`, SHA-256 and build evidence.
-- **Build Notes (Windows)** → `Notes-Windows-x64` containing portable ZIP and SHA-256. Separate `Notes-Windows-build-evidence` contains available audit records, including on failed builds.
+The existing [Android workflow](.github/workflows/build-android.yml) and [Windows workflow](.github/workflows/build-windows.yml) run on the configured branches and can be started manually. Both retain analyzer and full regression tests before release compilation. Do not disable or bypass failing tests.
 
-Both jobs run source checks, Flutter analyzer and all tests before release compilation. Windows uses the pinned, hash-checked official SDK archive; the application source is not extracted from an archive in CI. Optional Windows signing uses `NOTES_WINDOWS_PFX_BASE64` and `NOTES_WINDOWS_PFX_PASSWORD`; without credentials it remains unsigned. See [SECURITY_RELEASE.md](SECURITY_RELEASE.md).
+- `Notes-Android`: signed `Notes.apk`, SHA-256 and available build provenance.
+- `Notes-Windows-x64`: `Notes-Windows-x64.zip` and SHA-256. `Notes-Windows-build-evidence` contains release evidence, including on failures.
 
-## Windows use
+The Windows workflow uses the pinned, hash-checked official SDK archive. Optional signing uses `NOTES_WINDOWS_PFX_BASE64` and `NOTES_WINDOWS_PFX_PASSWORD`; without credentials the executable is unsigned. See [release integrity](SECURITY_RELEASE.md).
 
-Extract the portable release to a writable folder and run `notes.exe`. Keep its DLLs, `data` and `icons` alongside it. The vault is in the application-support `Luna Notes` directory, separate from the program. F11 fullscreen, Ctrl+Shift+F Editor Focus, Ctrl+S save, Ctrl+Z/Y undo/redo, Ctrl+F find, Ctrl+wheel zoom. The three-pane workspace, collapsible Library, independent document list, floating bottom editing controls and horizontal page navigator are retained. Use Settings to configure Nextcloud; back up important documents before changing versions.
+Before distribution, inspect CI output and release evidence, verify hashes and signing, install an update over a backed-up existing installation, open representative notes, validate synchronization and conflicts against a test account, and exercise Windows and Android input and layout variants. The current validation state is recorded in [Build 64 Hotfix 1](BUILD64_HOTFIX1_STATUS.md). Historical Build 64 implementation details are retained in [BUILD64_STATUS.md](BUILD64_STATUS.md).
 
-Performance diagnostics: choose an interaction, enable recording, perform the workload, return and stop, wait four seconds, then refresh/export. Compare the same dense document, monitor, zoom range and input sequence across builds. Framework frame cadence is not presentation FPS. Windows reports the embedder's DXGI adapter and current monitor's nominal mode when available; use an external presentation trace for actual displayed cadence. See [BUILD62_STATUS.md](BUILD62_STATUS.md).
+## Windows operation and performance
 
-## Credits and previous revisions
+Extract the complete portable release. Keep adjacent DLLs, data and icons. The vault is separate from the executable, under the application-support directory. F11 fullscreen, Ctrl+Shift+F Editor Focus, Ctrl+S save, Ctrl+Z/Y undo/redo, Ctrl+F find and Ctrl+wheel cursor-anchored zoom are supported in their applicable contexts. Back up important data before changing versions.
 
-Created by Jared Alasa-as. Based in part on Saber; see `LICENSE-SABER.txt` and in-app licenses. Earlier status reports remain in the repository, including [Build 61](BUILD61_STATUS.md), [Build 60](BUILD60_STATUS.md), [Build 59](BUILD59_STATUS.md) and [Build 57](BUILD57_STATUS.md).
+To measure performance: open Settings → Performance diagnostics, choose an interaction, start recording, return to the workspace and perform a representative workload, then return to diagnostics and stop. Wait for timing batches to drain and export. Record the nominal display mode, adapter, source build and workload. Use independent PresentMon or ETW capture to measure actual presentation cadence; framework intervals and display refresh alone are not displayed FPS. Repeat the same workload across builds.
+
+## README visuals
+
+The `assets/readme/` directory contains compressed static source-informed illustrations with synthetic sample content. They are not runtime screenshots. See [artwork provenance and capture instructions](assets/readme/README.md). Keep real future captures anonymized and label their device, theme and build where useful.
+
+Created by Jared Alasa-as. Based in part on Saber; see `LICENSE-SABER.txt` and in-app licenses.
