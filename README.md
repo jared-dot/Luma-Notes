@@ -156,7 +156,7 @@ The application may change significantly as development continues.
 
 Notes now uses a conventional Git repository. Android and Windows builds run directly from checked-in source through GitHub Actions, with native platform preparation scripts and shared Flutter code.
 
-For setup, local builds, CI, persistent Android signing and performance diagnostics, see the [Development Guide](DEVELOPMENT.md). For current implementation and validation limitations, see [Build 62 status](BUILD62_STATUS.md).
+For setup, local builds, CI, persistent Android signing and performance diagnostics, see the [Development Guide](DEVELOPMENT.md). For current implementation and validation limitations, see [Build 63 status](BUILD63_STATUS.md).
 
 ---
 

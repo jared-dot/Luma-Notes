@@ -166,6 +166,7 @@ class Vault extends ChangeNotifier {
 
   int cleanupLocalPages(){if(unreadableRecords.isNotEmpty||activeId!=null||!pageDir.existsSync())return 0;final used=<String>{};try{for(final id in records.keys){final r=jsonDecode(File('${recordDir.path}/$id.json').readAsStringSync()) as Map;if(r['localPageFormat']!=1)continue;for(final ref in r['pages'] as List){final hash=ref['pageBlob'];if(hash is! String||!validHash(hash))return 0;used.add(hash);}}}catch(_){return 0;}var removed=0;for(final f in pageDir.listSync()){if(f is! File)continue;final name=f.uri.pathSegments.last;if(name.endsWith('.json')&&validHash(name.substring(0,name.length-5))&&!used.contains(name.substring(0,name.length-5))){f.deleteSync();removed++;}}return removed;}
   void atomic(File target,String value){target.parent.createSync(recursive:true);final tmp=File('${target.path}.tmp');try{tmp.writeAsStringSync(value,flush:true);tmp.renameSync(target.path);}finally{if(tmp.existsSync()){try{tmp.deleteSync();}on FileSystemException{/* preserve original failure */}}}}
+  void previewAppearance({double? sigma,double? alpha}){blur=sigma??blur;opacity=alpha??opacity;if(!_disposed)notifyListeners();}
   void updateAppearance({int? color,double? sigma,double? alpha}){accent=color??accent;blur=sigma??blur;opacity=alpha??opacity;_persist();}
   void updateSync({bool? automatic,bool? editing,int? seconds}){autoSync=automatic??autoSync;afterEdit=editing??afterEdit;interval=seconds??interval;_persist();}
   void cacheTag(String id,String? tag){if(tag==null){tags.remove(id);}else{tags[id]=tag;}_persist();}

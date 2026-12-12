@@ -67,9 +67,10 @@ class Pill extends StatelessWidget {
 /// Native Material hit testing, focus, keyboard activation and semantics;
 /// no layout animation or blur animation during a press.
 class LunaCreateButton extends StatefulWidget {
-  const LunaCreateButton({super.key,required this.color,required this.onPressed});
+  const LunaCreateButton({super.key,required this.color,required this.onPressed,this.size=56,this.tooltip='Create note or board'});
   final Color color;
   final VoidCallback onPressed;
+  final double size;final String tooltip;
   @override State<LunaCreateButton> createState()=>_LunaCreateButtonState();
 }
 class _LunaCreateButtonState extends State<LunaCreateButton> {
@@ -80,11 +81,11 @@ class _LunaCreateButtonState extends State<LunaCreateButton> {
     return AnimatedScale(scale:pressed ? .94 : 1.0,
       duration:g.reduceMotion||MediaQuery.of(context).disableAnimations?Duration.zero:const Duration(milliseconds:180),
       curve:pressed?Curves.easeOutCubic:Curves.easeOutBack,
-      child:SizedBox.square(dimension:56,child:Pill(radius:28,padding:EdgeInsets.zero,
+      child:SizedBox.square(dimension:widget.size,child:Pill(radius:widget.size/2,padding:EdgeInsets.zero,
         tint:widget.color,child:Material(type:MaterialType.transparency,
           child:InkWell(customBorder:const CircleBorder(),
             onHighlightChanged:(value)=>setState(()=>pressed=value),
-            onTap:widget.onPressed,child:Tooltip(message:'Create note or board',
+            onTap:widget.onPressed,child:Tooltip(message:widget.tooltip,
               child:Icon(Icons.add,size:28,color:foreground)))))));
   }
 }
@@ -107,5 +108,50 @@ class LunaAnimatedSidebar extends StatelessWidget {
         child:ExcludeSemantics(excluding:hidden,child:OverflowBox(
           alignment:Alignment.centerLeft,minWidth:width,maxWidth:width,
           child:Material(type:MaterialType.transparency,child:child))))));
+  }
+}
+
+/// Shared inset navigation material. True black is intentionally opaque in
+/// AMOLED mode, so blur cannot reveal a lighter surface beneath the pane.
+class LunaFloatingPane extends StatelessWidget {
+  const LunaFloatingPane({super.key,required this.child,this.inset=const EdgeInsets.fromLTRB(8,8,4,8)});
+  final Widget child;
+  final EdgeInsets inset;
+  @override Widget build(BuildContext context){
+    final theme=Theme.of(context),g=GlassSettings.of(context);
+    final black=theme.brightness==Brightness.dark&&theme.scaffoldBackgroundColor==Colors.black;
+    return Padding(padding:inset,child:Pill(radius:22,padding:const EdgeInsets.all(3),
+      settings:black?g.copyWith(blur:0,opacity:1,liquid:false):g,
+      tint:black?Colors.black:null,
+      child:Material(type:MaterialType.transparency,child:child)));
+  }
+}
+
+/// Width is calculated from the stable expanded viewport, not animation ticks.
+int lunaGalleryColumns(double width,double maxExtent,double gap){
+  if(!width.isFinite||width<=0)return 1;
+  return ((width+gap)/(maxExtent+gap)).ceil().clamp(1,12).toInt();
+}
+
+double lunaBlurPercent(double sigma)=>sigma.clamp(0.0,40.0).toDouble()*2.5;
+double lunaBlurRadius(double percent)=>percent.clamp(0.0,100.0).toDouble()*.4;
+double lunaTransparencyPercent(double opacity,bool liquid)=>
+  (1-opacity.clamp(liquid ? .32 : .45,1.0).toDouble())/(liquid ? .68 : .55)*100;
+double lunaOpacity(double percent,bool liquid)=>1-percent.clamp(0.0,100.0).toDouble()/100*(liquid ? .68 : .55);
+
+Color lunaWorkspaceBackground(BuildContext context){
+  final theme=Theme.of(context);
+  if(theme.brightness==Brightness.dark)return theme.scaffoldBackgroundColor;
+  return const Color(0xffefeff2);
+}
+
+/// On Windows the entire row (including the switch graphic) is one native
+/// Flutter tap/keyboard target. No thumb drag is required to activate it.
+class LunaSettingSwitch extends StatelessWidget {
+  const LunaSettingSwitch({super.key,required this.title,this.subtitle,this.dense=false,required this.value,required this.onChanged,this.desktop=false});
+  final Widget title;final Widget? subtitle;final bool dense,value,desktop;final ValueChanged<bool>? onChanged;
+  @override Widget build(BuildContext context){
+    if(!desktop)return SwitchListTile(dense:dense,title:title,subtitle:subtitle,value:value,onChanged:onChanged);
+    return Semantics(toggled:value,enabled:onChanged!=null,child:ListTile(dense:dense,title:title,subtitle:subtitle,enabled:onChanged!=null,onTap:onChanged==null?null:()=>onChanged!(!value),trailing:ExcludeSemantics(child:ExcludeFocus(child:IgnorePointer(child:Switch(value:value,onChanged:onChanged))))));
   }
 }

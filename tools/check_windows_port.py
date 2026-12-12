@@ -17,7 +17,7 @@ require(all('WindowsPlatform.drops.listen' in x for x in [main,editor,board]),'E
 require(all('"'+name+'"' in bridge for name in ['luna/pdf','luna/audio','luna/clipboard','luna/network','luna/icon','luna/windows-pen','luna/window']),'Native service registrations')
 require('Windows.Data.Pdf' in bridge and 'MediaPlayer' in bridge and 'GetPointerPenInfoHistory' in bridge,'Native PDF, media, and pen history implementations')
 require('if(Platform.isWindows)return await _pickWindows' in content('lib/native_pdf.dart'),'PDF import Windows path')
-require('LunaAnimatedSidebar' in main and 'LunaAnimatedSidebar' in editor and 'popupMotion.reverse()' in content('lib/shared_pen_toolbar.dart'),'Shared sidebar and reversible popup motion')
+require('LunaFloatingPane' in main and 'TweenAnimationBuilder<Size?>' in main and 'LunaAnimatedSidebar' in editor and 'popupMotion.reverse()' in content('lib/shared_pen_toolbar.dart'),'Shared sidebar and reversible popup motion')
 require('com.luna.notes' in content('tool/prepare_android.py') and 'NOTES_SIGNING_BUNDLE' in content('.github/workflows/build-android.yml'),'Android app identity and signing workflow')
 require('windows-2022' in wf and 'flutter build windows --release' in wf and 'flutter test' in wf and 'vcruntime140.dll' in wf,'Windows release build and runtime packaging')
 for index in range(10):

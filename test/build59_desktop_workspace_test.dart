@@ -93,18 +93,31 @@ void main(){
 
       await tester.tap(find.byTooltip('Editor focus'));await tester.pump();await tester.pump(const Duration(milliseconds:150));expect(tester.takeException(),isNull);await tester.pumpAndSettle();expect(tester.state(find.byType(NoteEditor)),same(state));
       await tester.tap(find.byTooltip('Exit editor focus'));await tester.pump();await tester.pump(const Duration(milliseconds:150));expect(tester.takeException(),isNull);await tester.pumpAndSettle();expect(tester.state(find.byType(NoteEditor)),same(state));
+      Future<void> collapse(String tooltip)async{
+        final control=find.byTooltip(tooltip);
+        final title=find.ancestor(of:control,matching:find.byType(LunaPaneTitle));
+        final mouse=await tester.createGesture(kind:ui.PointerDeviceKind.mouse);
+        await mouse.addPointer(location:tester.getCenter(title));
+        await mouse.moveTo(tester.getCenter(title));await tester.pumpAndSettle();
+        expect(control.hitTestable(),findsOneWidget);
+        await tester.tap(control.hitTestable());await tester.pumpAndSettle();
+        await mouse.removePointer();await tester.pumpAndSettle();
+      }
       // Collapse independently, leave focus mode with the same pane state,
       // and open Settings without replacing the live editor.
-      await tester.tap(find.byTooltip('Collapse Library'));await tester.pumpAndSettle();
+      await collapse('Collapse Library');
       expect(find.byTooltip('Expand Library').hitTestable(),findsOneWidget);
-      await tester.tap(find.byTooltip('Collapse document list'));await tester.pumpAndSettle();
-      expect(find.byTooltip('Restore document list').hitTestable(),findsOneWidget);
+      await collapse('Collapse document list');
+      expect(find.byTooltip('Restore document list').hitTestable(),findsNothing);
+      expect(find.byTooltip('New document').hitTestable(),findsNothing);
       await tester.tap(find.byTooltip('Editor focus').hitTestable());await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Exit editor focus'));await tester.pumpAndSettle();
       expect(find.byTooltip('Expand Library').hitTestable(),findsOneWidget);
-      expect(find.byTooltip('Restore document list').hitTestable(),findsOneWidget);
+      expect(find.byTooltip('Restore document list').hitTestable(),findsNothing);
+      expect(find.byTooltip('New document').hitTestable(),findsNothing);
       expect(tester.state(find.byType(NoteEditor)),same(state));
-      await tester.tap(find.byTooltip('Restore document list'));await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Home').hitTestable());await tester.pumpAndSettle();
+      expect(find.byTooltip('New document').hitTestable(),findsOneWidget);
       await tester.tap(find.byTooltip('Settings').hitTestable());await tester.pumpAndSettle();
       expect(find.byType(Preferences),findsOneWidget);
       expect(v.activeId,a['id']);
@@ -116,11 +129,13 @@ void main(){
       tester.view.devicePixelRatio=1.25;tester.view.physicalSize=const Size(900,975);
       await tester.pumpAndSettle();expect(tester.takeException(),isNull);
       expect(tester.state(find.byType(NoteEditor)),same(state));
-      await tester.tap(find.byTooltip('Collapse document list').hitTestable());await tester.pumpAndSettle();
-      expect(find.byTooltip('Restore document list').hitTestable(),findsOneWidget);
+      await collapse('Collapse document list');
+      expect(find.byTooltip('Restore document list').hitTestable(),findsNothing);
+      expect(find.byTooltip('New document').hitTestable(),findsNothing);
       tester.view.devicePixelRatio=1;tester.view.physicalSize=const Size(1360,860);
       await tester.pumpAndSettle();expect(tester.takeException(),isNull);
-      await tester.tap(find.byTooltip('Restore document list'));await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Home').hitTestable());await tester.pumpAndSettle();
+      expect(find.byTooltip('New document').hitTestable(),findsOneWidget);
       expect(tester.state(find.byType(NoteEditor)),same(state));
       await tester.tap(find.byKey(ValueKey('desktop-card-${b['id']}')));await tester.pumpAndSettle();
       expect(find.byType(NoteEditor),findsOneWidget);expect(v.activeId,b['id']);expect(tester.state(find.byType(NoteEditor)),isNot(same(state)));

@@ -52,12 +52,12 @@ if 'fingerDrawingEnabled' not in editor or "value:'fingerDrawing'" not in editor
     issues.append('lib/editor.dart: finger-drawing toggle missing')
 if "value:'fingerDrawing'" not in board or "preferences['fingerDrawing']==true" not in board:
     issues.append('lib/board.dart: finger-drawing toggle missing')
-if "if((!wide&&!mobileSidebar)||(wide&&!sidebar)||filter.startsWith('board:'))headerAction(" not in main:
+if "if((!wide&&!mobileSidebar)||filter.startsWith('board:'))headerAction(" not in main:
     issues.append('lib/main.dart: expanded tablet duplicate sidebar toggle not guarded')
 # v1.0.7+13 large-board performance and full-bleed visual regression guards.
 if 'const Positioned(bottom:0,left:0,right:0,child:LunaGlassEdge(height:150,bottom:true))' in editor:
     issues.append('lib/editor.dart: bottom editor fade should be removed')
-if 'if(widget.desktopLease==null&&!LunaLayoutSpec.of(context).separateEditorHeader)const Positioned(top:0,left:0,right:0,child:LunaGlassEdge(height:155))' not in board:
+if 'if(widget.desktopLease==null&&!Platform.isWindows)Positioned(top:separate?safe.top+56:0,left:0,right:0,child:LunaGlassEdge(height:separate?44:155))' not in board:
     issues.append('lib/board.dart: shared top-only gradient missing')
 if 'Widget workspace(CreativeBoardData b)' not in board or 'Positioned.fill(top:separate?safe.top+(topTools?112:56):0,child:shotsView?Padding(' not in board:
     issues.append('lib/board.dart: responsive canvas header reservation missing')

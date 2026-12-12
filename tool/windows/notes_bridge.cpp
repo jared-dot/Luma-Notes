@@ -3,6 +3,7 @@
 #include <flutter/standard_method_codec.h>
 #include <commctrl.h>
 #include <dxgi1_2.h>
+#include <dwmapi.h>
 #include <psapi.h>
 #include <shellapi.h>
 #include <wlanapi.h>
@@ -93,7 +94,7 @@ struct NotesBridge::State {
    worker=std::thread([this]{winrt::init_apartment(winrt::apartment_type::multi_threaded);for(;;){std::function<void()> job;{std::unique_lock<std::mutex> lock(mutex);cv.wait(lock,[&]{return stopping||!jobs.empty();});if(stopping)break;job=std::move(jobs.front());jobs.pop_front();}job();}for(auto& p:players){try{p.second.Close();}catch(...){}}players.clear();winrt::uninit_apartment();});
    auto add=[&](const char* name,auto handler){auto ch=std::make_unique<Channel>(messenger,name,&flutter::StandardMethodCodec::GetInstance());auto ptr=ch.get();ch->SetMethodCallHandler(handler);channels.push_back(std::move(ch));return ptr;};
    pen=add("luna/windows-pen",[](const auto&,auto r){r->NotImplemented();});
-   desktop=add("luna/window",[this](const auto& call,auto r){if(call.method_name()=="toggleFullscreen"){toggle();r->Success();}else r->NotImplemented();});
+   desktop=add("luna/window",[this](const auto& call,auto r){if(call.method_name()=="toggleFullscreen"){toggle();r->Success();}else if(call.method_name()=="appearance"&&call.arguments()&&std::holds_alternative<M>(*call.arguments())){title_bar(std::get<M>(*call.arguments()));r->Success();}else r->NotImplemented();});
    add("luna/graphics",[this](const auto& call,auto r){if(call.method_name()=="read")r->Success(graphics());else r->NotImplemented();});
    add("luna/pdf",[this](const auto& call,auto r){const auto method=call.method_name();if(method!="inspect"&&method!="renderPage"){r->NotImplemented();return;}try{auto args=std::get<M>(*call.arguments());async(std::move(r),[method,args]{return pdf_job(method,args);});}catch(const std::exception& e){r->Error("PDF",e.what());}});
    add("luna/audio",[this](const auto& call,auto r){try{auto args=std::get<M>(*call.arguments());auto method=call.method_name();async(std::move(r),[this,args,method]{return audio(method,args);});}catch(const std::exception& e){r->Error("AUDIO",e.what());}});
@@ -106,6 +107,17 @@ struct NotesBridge::State {
  void async(std::unique_ptr<Result> result,std::function<V()> fn){auto r=std::shared_ptr<Result>(std::move(result));{std::lock_guard<std::mutex> lock(mutex);if(jobs.size()>=32){r->Error("BUSY","Native worker queue is full");return;}jobs.emplace_back([this,r,fn=std::move(fn)]{std::function<void()> done;try{auto v=fn();done=[r,v]{r->Success(v);};}catch(const winrt::hresult_error& e){auto msg=winrt::to_string(e.message());done=[r,msg]{r->Error("WINDOWS",msg);};}catch(const std::exception& e){auto msg=std::string(e.what());done=[r,msg]{r->Error("WINDOWS",msg);};}catch(...){done=[r]{r->Error("WINDOWS","Native operation failed");};}{std::lock_guard<std::mutex> guard(mutex);if(stopping)return;completed.emplace_back(std::move(done));}PostMessageW(window,kComplete,0,0);});}cv.notify_one();}
  void drain(){std::deque<std::function<void()>> ready;{std::lock_guard<std::mutex> lock(mutex);ready.swap(completed);}for(auto& fn:ready)fn();}
  V audio(const std::string& method,const M& m){using namespace winrt::Windows;const auto id=str(m,"id");if(method=="metadata"||method=="prepare"){auto file=Storage::StorageFile::GetFileFromPathAsync(absolute(str(m,"path"))).get();auto props=file.Properties().GetMusicPropertiesAsync().get();auto duration=ms(props.Duration());if(method=="metadata")return V(duration);if(auto it=players.find(id);it!=players.end()){it->second.Close();players.erase(it);}Player player;player.AutoPlay(false);player.Source(Media::Core::MediaSource::CreateFromStorageFile(file));players.emplace(id,player);return V(duration);}auto it=players.find(id);if(method=="release"){if(it!=players.end()){it->second.Close();players.erase(it);}return V();}if(it==players.end())throw std::runtime_error("Audio is not prepared");auto& player=it->second;auto session=player.PlaybackSession();if(method=="play"){session.PlaybackRate((std::max)(.5,(std::min)(2.,num(m,"speed"))));player.Play();}else if(method=="pause")player.Pause();else if(method=="seek")session.Position(std::chrono::milliseconds(static_cast<int64_t>((std::max)(0.,num(m,"position")))));else if(method=="status")return V(M{{V("position"),V(ms(session.Position()))},{V("duration"),V(ms(session.NaturalDuration()))},{V("playing"),V(session.PlaybackState()==Media::Playback::MediaPlaybackState::Playing||session.PlaybackState()==Media::Playback::MediaPlaybackState::Buffering||session.PlaybackState()==Media::Playback::MediaPlaybackState::Opening)}});else throw std::runtime_error("Unknown audio operation");return V();}
+ void title_bar(const M& m){
+   HIGHCONTRASTW hc{};hc.cbSize=sizeof(hc);
+   if(SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof(hc),&hc,0)&&(hc.dwFlags&HCF_HIGHCONTRASTON)){
+     const BOOL dark=FALSE;DwmSetWindowAttribute(window,20,&dark,sizeof(dark));const COLORREF reset=0xffffffff;DwmSetWindowAttribute(window,35,&reset,sizeof(reset));DwmSetWindowAttribute(window,36,&reset,sizeof(reset));return;
+   }
+   const auto dark=field(m,"dark");const BOOL enabled=std::holds_alternative<bool>(dark)&&std::get<bool>(dark)?TRUE:FALSE;
+   if(FAILED(DwmSetWindowAttribute(window,20,&enabled,sizeof(enabled))))DwmSetWindowAttribute(window,19,&enabled,sizeof(enabled));
+   const auto argb=static_cast<uint32_t>(num(m,"argb"));const COLORREF caption=RGB((argb>>16)&255,(argb>>8)&255,argb&255);
+   const COLORREF text=enabled?RGB(238,238,239):RGB(32,33,36);
+   DwmSetWindowAttribute(window,35,&caption,sizeof(caption));DwmSetWindowAttribute(window,36,&text,sizeof(text));
+ }
  V graphics(){
    M result;
    // The embedder returns the adapter actually used by its view, not the

@@ -78,3 +78,11 @@ double _tableHeight(Map item,double width,TextStyle style,TextDirection directio
   }
   return height;
 }
+
+/// Logical pixels per second, bounded even if pointer is outside viewport.
+double paperResizeEdgeVelocity(double y,double top,double bottom){
+  final band=math.min(64.0,(bottom-top)/3);if(band<=0)return 0;
+  if(y<top+band)return -720*((top+band-y)/band).clamp(0.0,1.0).toDouble();
+  if(y>bottom-band)return 720*((y-bottom+band)/band).clamp(0.0,1.0).toDouble();
+  return 0;
+}

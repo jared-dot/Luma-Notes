@@ -31,7 +31,7 @@ Run `build/windows/x64/runner/Release/notes.exe` with its adjacent DLLs and data
 
 ### Android
 
-Use Flutter 3.38.5, Java 17 and Android SDK. Run `python tool/bootstrap_platform.py android`, `flutter pub get`, the source audits, analyzer and tests. The existing `NOTES_SIGNING_BUNDLE` GitHub secret remains required for a release APK; the workflow verifies the original public certificate before and after signing. Do not commit signing files or passwords. Application ID `com.luna.notes`, versionName `1.0.9`, versionCode `62`. Use the signed CI artifact to update existing installations without clearing data.
+Use Flutter 3.38.5, Java 17 and Android SDK. Run `python tool/bootstrap_platform.py android`, `flutter pub get`, the source audits, analyzer and tests. The existing `NOTES_SIGNING_BUNDLE` GitHub secret remains required for a release APK; the workflow verifies the original public certificate before and after signing. Do not commit signing files or passwords. Application ID `com.luna.notes`, versionName `1.0.9`, versionCode `63`. Use the signed CI artifact to update existing installations without clearing data.
 
 ## GitHub Actions artifacts
 

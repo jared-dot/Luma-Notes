@@ -89,6 +89,7 @@ class WindowsPlatform {
       return false;
     });
   }
+  static Future<void> updateTitleBar(bool dark,int argb)async{if(!Platform.isWindows)return;try{await _window.invokeMethod<void>('appearance',{'dark':dark,'argb':argb});}catch(e){debugPrint('Title bar appearance: $e');}}
   static double normalizedPenPressure(Object? value)=>value is num&&value.isFinite?(value.toDouble()/1024).clamp(0.0,1.0).toDouble():.5;
   static double finiteAngle(Object? value)=>value is num&&value.isFinite?value.toDouble().clamp(-math.pi,math.pi).toDouble():0;
   static Future<Directory> vaultDirectory() async {

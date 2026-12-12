@@ -15,7 +15,7 @@ class DesktopPanePlan {
   factory DesktopPanePlan.resolve(double width,{required double navWidth,required double listWidth,required bool showNav,required bool showList,required bool focus,required bool hasEditor,required bool browse}) {
     const editorMin=480.0,divider=6.0,rail=52.0;
     final compact=width<editorMin+220+rail+divider*2;
-    final expandedFits=width>=editorMin+navWidth+220+divider*2;
+    final expandedFits=width>=(hasEditor?editorMin:0)+navWidth+220+divider*2;
     final nav=focus?0.0:showNav&&expandedFits?navWidth:math.min(rail,width);
     if(compact)return DesktopPanePlan(nav:nav,list:0,listCapacity:math.max(0.0,width-nav),compact:true,browserOverlay:!focus&&(!hasEditor||browse));
     final cap=math.max(220.0,math.min(listWidth,width-editorMin-divider-(nav>0?nav+divider:0)));
@@ -31,10 +31,10 @@ class DesktopWorkspaceActions extends InheritedWidget {
   final VoidCallback exitFocus,restoreList;
   static DesktopWorkspaceActions? of(BuildContext context)=>context.dependOnInheritedWidgetOfExactType<DesktopWorkspaceActions>();
   Widget restorationControl(){
-    if(!focusMode&&!listHidden)return const SizedBox.shrink();
+    if(!focusMode)return const SizedBox.shrink();
     return SizedBox.square(dimension:44,child:Stack(alignment:Alignment.center,children:[
       const IgnorePointer(child:SizedBox.square(dimension:36,child:Pill(radius:18,padding:EdgeInsets.zero,child:SizedBox.expand()))),
-      Positioned.fill(child:IconButton(tooltip:focusMode?'Exit editor focus':'Restore document list',onPressed:focusMode?exitFocus:restoreList,padding:EdgeInsets.zero,icon:Icon(focusMode?Icons.fullscreen_exit:Icons.view_list_outlined,size:20))),
+      Positioned.fill(child:IconButton(tooltip:'Exit editor focus',onPressed:exitFocus,padding:EdgeInsets.zero,icon:const Icon(Icons.fullscreen_exit,size:20))),
     ]));
   }
   @override bool updateShouldNotify(DesktopWorkspaceActions old)=>focusMode!=old.focusMode||listHidden!=old.listHidden;
@@ -148,4 +148,22 @@ class _PreviewPainter extends CustomPainter {
     canvas.restore();
   }
   @override bool shouldRepaint(covariant _PreviewPainter old)=>old.data!=data||old.scheme!=scheme;
+}
+
+
+class LunaPaneTitle extends StatefulWidget {
+  const LunaPaneTitle({super.key,required this.title,this.onCollapse,this.tooltip='Collapse pane',this.touch=false});
+  final String title,tooltip;final VoidCallback? onCollapse;final bool touch;
+  @override State<LunaPaneTitle> createState()=>_LunaPaneTitleState();
+}
+class _LunaPaneTitleState extends State<LunaPaneTitle>{
+  bool hover=false,focused=false,tapped=false;
+  @override Widget build(BuildContext context){
+    final visible=widget.onCollapse!=null&&(hover||focused||tapped);
+    final reduced=GlassSettings.of(context).reduceMotion||MediaQuery.of(context).disableAnimations;
+    return MouseRegion(onEnter:(_)=>setState(()=>hover=true),onExit:(_)=>setState(()=>hover=false),
+      child:Focus(canRequestFocus:false,skipTraversal:true,onFocusChange:(v)=>setState(()=>focused=v),
+        child:GestureDetector(behavior:HitTestBehavior.opaque,onTap:widget.touch?()=>setState(()=>tapped=!tapped):null,
+          child:Row(children:[if(widget.onCollapse!=null)AnimatedContainer(duration:reduced?Duration.zero:const Duration(milliseconds:180),curve:Curves.easeOutCubic,width:visible?34:0,height:36,clipBehavior:Clip.hardEdge,decoration:const BoxDecoration(),child:OverflowBox(minWidth:34,maxWidth:34,alignment:Alignment.centerLeft,child:IconButton(tooltip:widget.tooltip,onPressed:widget.onCollapse,padding:EdgeInsets.zero,icon:const Icon(Icons.keyboard_double_arrow_left,size:20)))),Expanded(child:Text(widget.title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w600)))]))));
+  }
 }
