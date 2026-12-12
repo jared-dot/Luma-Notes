@@ -258,6 +258,7 @@ class Dav {
   Future<bool> put(Json record, RemoteRecord? expected) async {
     uploadedTag=null;
     final id=record['id'] as String;
+    if(vault?.syncEligible(id)==false)throw CloudException('Local draft is not eligible for synchronization');
     final wire=await compute(copyJson,record);await externalize(wire);
     final onLedger=expected?.etag.startsWith('ledger:')??false;
     final uri=config.root.resolve('$id.json');
@@ -331,7 +332,7 @@ class SyncEngine extends ChangeNotifier {
     await _secure.delete(key:'nextcloud');await clearPendingLogin(); config=null; conflicts.clear();pendingLocal.clear(); persistConflicts(); status='Local only'; notifyListeners();
   }
   Future<void> sync({bool manual=false,String? onlyId}) async {
-    final c=config;if(c==null)return;if(vault.unreadableRecords.isNotEmpty){status='Sync paused: ${vault.unreadableRecords.length} unreadable local records; original files retained';notifyListeners();return;}if(busy||_resolutionWaiters>0){if(onlyId==null)queued=true;else queuedIds.add(onlyId);return;}if(manual){retryAfter.clear();connectionRetryAt=null;}else if(connectionRetryAt?.isAfter(DateTime.now())??false){return;}
+    final c=config;if(c==null||onlyId!=null&&!vault.syncEligible(onlyId))return;if(vault.unreadableRecords.isNotEmpty){status='Sync paused: ${vault.unreadableRecords.length} unreadable local records; original files retained';notifyListeners();return;}if(busy||_resolutionWaiters>0){if(onlyId==null)queued=true;else queuedIds.add(onlyId);return;}if(manual){retryAfter.clear();connectionRetryAt=null;}else if(connectionRetryAt?.isAfter(DateTime.now())??false){return;}
     busy=true;
     if(vault.preferences['wifiOnly']==true){try{if(await const MethodChannel('luna/network').invokeMethod<bool>('wifi')!=true){status='Waiting for Wi-Fi';busy=false;notifyListeners();return;}}catch(_){status='Wi-Fi status unavailable';busy=false;notifyListeners();return;}}
     busy=true;status='Syncing…';notifyListeners();final dav=_davFactory?.call(c,vault)??Dav(c,vault:vault);
@@ -340,6 +341,7 @@ class SyncEngine extends ChangeNotifier {
       final tags=onlyId==null?await dav.discover():await dav.discoverOne(onlyId);final boardWorkspace=vault.records[vault.activeId]?['kind']=='board';var deferred=0;final ids=onlyId==null?{...vault.records.keys,...vault.base.keys,...vault.tags.keys,...errors.keys,...conflicts.keys,...tags.keys}.toList():[onlyId];
       ids.sort((a,b)=>(vault.dirty(b)?1:0).compareTo(vault.dirty(a)?1:0));
       for(final id in ids){
+        if(!vault.syncEligible(id))continue;
         final tag=tags[id];
         final damaged=conflicts[id];
         if(!manual&&tag!=null&&damaged?.corruptRemoteTag==tag){
@@ -354,7 +356,7 @@ class SyncEngine extends ChangeNotifier {
         try{
           final localBefore=vault.records[id];final cachedBase=vault.base[id];
           final remote=tag!=null&&tag==vault.tags[id]&&cachedBase!=null&&localBefore!=null&&vault.dirty(id)&&localBefore['deleted']!=true&&!conflicts.containsKey(id)?RemoteRecord({'rev':cachedBase},tag):tags.containsKey(id)||cachedBase!=null||vault.tags.containsKey(id)||errors.containsKey(id)||conflicts.containsKey(id)?await dav.get(id):null;
-          final local=vault.records[id];final l=local?['rev'] as String?;final r=remote?.data['rev'] as String?;
+          if(!vault.syncEligible(id))continue;final local=vault.records[id];final l=local?['rev'] as String?;final r=remote?.data['rev'] as String?;
           // Deletion is a state, not a distinct edit for every tombstone revision.
           // Only reconcile when neither side contains a live document.
           if(vault.activeId!=id&&bothDeleted(local,remote?.data)){
@@ -395,6 +397,7 @@ class SyncEngine extends ChangeNotifier {
     finally{history.insert(0,'${now()} $status');if(history.length>100)history.removeLast();persistConflicts();dav.close();busy=false;notifyListeners();_drainQueued();}
   }
   Future<void> resolve(Conflict conflict, {required bool keepLocal}) async {
+    if(!vault.syncEligible(conflict.id))return;
     final c=config;if(c==null){status='Resolution paused: Nextcloud is not connected';notifyListeners();return;}
     // Give explicit user choices priority over queued automatic syncs.
     _resolutionWaiters++;

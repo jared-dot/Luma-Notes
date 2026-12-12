@@ -95,7 +95,16 @@ struct NotesBridge::State {
    auto add=[&](const char* name,auto handler){auto ch=std::make_unique<Channel>(messenger,name,&flutter::StandardMethodCodec::GetInstance());auto ptr=ch.get();ch->SetMethodCallHandler(handler);channels.push_back(std::move(ch));return ptr;};
    pen=add("luna/windows-pen",[](const auto&,auto r){r->NotImplemented();});
    desktop=add("luna/window",[this](const auto& call,auto r){if(call.method_name()=="toggleFullscreen"){toggle();r->Success();}else if(call.method_name()=="appearance"&&call.arguments()&&std::holds_alternative<M>(*call.arguments())){title_bar(std::get<M>(*call.arguments()));r->Success();}else r->NotImplemented();});
-   add("luna/graphics",[this](const auto& call,auto r){if(call.method_name()=="read")r->Success(graphics());else r->NotImplemented();});
+   add("luna/graphics",[this](const auto& call,auto r){if(call.method_name()=="read")r->Success(graphics());
+     else if(call.method_name()=="wheelNotch"){
+       UINT lines=0;
+       if(SystemParametersInfoW(SPI_GETWHEELSCROLLLINES,0,&lines,0)&&lines>0&&lines!=WHEEL_PAGESCROLL&&lines<=1000){
+         // Match the pinned Flutter Windows multiplier; the Dart router
+         // normalizes by the actual event view's device-pixel ratio.
+         const int multiplier=static_cast<int>(static_cast<float>(lines)*100.0/3.0);
+         r->Success(V(static_cast<double>(multiplier)));
+       }else{r->Success(V());}
+     }else r->NotImplemented();});
    add("luna/pdf",[this](const auto& call,auto r){const auto method=call.method_name();if(method!="inspect"&&method!="renderPage"){r->NotImplemented();return;}try{auto args=std::get<M>(*call.arguments());async(std::move(r),[method,args]{return pdf_job(method,args);});}catch(const std::exception& e){r->Error("PDF",e.what());}});
    add("luna/audio",[this](const auto& call,auto r){try{auto args=std::get<M>(*call.arguments());auto method=call.method_name();async(std::move(r),[this,args,method]{return audio(method,args);});}catch(const std::exception& e){r->Error("AUDIO",e.what());}});
    add("luna/clipboard",[this](const auto& call,auto r){try{if(call.method_name()!="read"&&call.method_name()!="write"){r->NotImplemented();return;}r->Success(clipboard(window,call.method_name(),call.arguments()&&std::holds_alternative<M>(*call.arguments())?std::get<M>(*call.arguments()):M{}));}catch(const std::exception& e){r->Error("CLIPBOARD",e.what());}});

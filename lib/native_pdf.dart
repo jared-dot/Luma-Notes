@@ -1,3 +1,4 @@
+import 'luna_glass.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -60,7 +61,7 @@ PdfImportFailure pdfFailure(Object error,String stage){
 Future<void> showPdfImportError(BuildContext context,Object error,{String stage='import',String title='PDF import failed'})async{
   final failure=pdfFailure(error,stage);debugPrint('LunaPdf: $failure');
   if(!context.mounted)return;
-  await showDialog<void>(context:context,builder:(c)=>AlertDialog(title:Text(title),content:SelectableText('$failure'),actions:[TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:'$failure')),child:const Text('Copy diagnostics')),TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Close'))]));
+  await showDialog<void>(context:context,builder:(c)=>LunaAlertDialog(title:Text(title),content:SelectableText('$failure'),actions:[TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:'$failure')),child:const Text('Copy diagnostics')),TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Close'))]));
 }
 
 void writePdfSource(List<String> args){final f=File(args[0]);final bytes=base64Decode(args[1]);if(sha256.convert(bytes).toString()!=args[2])throw const FormatException('PDF source checksum mismatch');final tmp=File('${f.path}.${newId()}.pending');try{tmp.writeAsBytesSync(bytes,flush:true);tmp.renameSync(f.path);}finally{if(tmp.existsSync())tmp.deleteSync();}}
@@ -236,7 +237,7 @@ class PdfImporter {
     final picked=droppedPath==null?await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['pdf']):null;
     final path=droppedPath??picked?.files.single.path;if(path==null||!context.mounted)return null;
     final gate=PdfImportCancellation(),progress=ValueNotifier<String>('Reading PDF…');
-    final route=DialogRoute<void>(context:context,barrierDismissible:false,builder:(_)=>PopScope(canPop:false,child:ValueListenableBuilder<String>(valueListenable:progress,builder:(_,label,__)=>AlertDialog(title:const Text('Import PDF'),content:Column(mainAxisSize:MainAxisSize.min,children:[const LinearProgressIndicator(),const SizedBox(height:12),Text(label)]),actions:[TextButton(onPressed:gate.committing?null:()=>gate.cancel(),child:const Text('Cancel'))]))));
+    final route=DialogRoute<void>(context:context,barrierDismissible:false,builder:(_)=>PopScope(canPop:false,child:ValueListenableBuilder<String>(valueListenable:progress,builder:(_,label,__)=>LunaAlertDialog(title:const Text('Import PDF'),content:Column(mainAxisSize:MainAxisSize.min,children:[const LinearProgressIndicator(),const SizedBox(height:12),Text(label)]),actions:[TextButton(onPressed:gate.committing?null:()=>gate.cancel(),child:const Text('Cancel'))]))));
     unawaited(Navigator.of(context).push(route));
     try{
       final source=await gate.race(compute(readPdfSource,path),const Duration(minutes:2));if(source==null||gate.cancelled||!context.mounted)return null;
@@ -269,13 +270,13 @@ class PdfImporter {
     if(!Platform.isAndroid&&!Platform.isWindows)throw const PdfImportFailure('picker','PDF_PLATFORM','PDF import is unavailable on this platform.');
     _busy=true;String stage='quality';Map<String,dynamic>? lastStatus;Map<String,dynamic>? inspection;
     try{
-      final quality=await showDialog<int>(context:context,builder:(c)=>SimpleDialog(title:const Text('PDF quality'),children:[for(final e in [(1000,'Smaller'),(1400,'Balanced'),(2200,'High quality')])SimpleDialogOption(onPressed:()=>Navigator.pop(c,e.$1),child:Text(e.$2))]));
+      final quality=await showDialog<int>(context:context,builder:(c)=>LunaSimpleDialog(title:const Text('PDF quality'),children:[for(final e in [(1000,'Smaller'),(1400,'Balanced'),(2200,'High quality')])SimpleDialogOption(onPressed:()=>Navigator.pop(c,e.$1),child:Text(e.$2))]));
       if(quality==null||!context.mounted)return null;
       if(Platform.isWindows)return await _pickWindows(context,quality,paperWidth,commit,droppedPath:droppedPath);
       final token=newId(),gate=PdfImportCancellation(),progress=ValueNotifier<String>('Selecting PDF…');
       Map<String,dynamic>? result;bool abandoned=false,polling=false;Future<Map<String,String>>? sourceRead;Timer? poll;
       void cancel(){if(gate.cancel())unawaited(_cancel(token));}
-      final route=DialogRoute<void>(context:context,barrierDismissible:false,builder:(_)=>PopScope(canPop:false,child:ValueListenableBuilder<String>(valueListenable:progress,builder:(_,v,__)=>AlertDialog(title:const Text('Import PDF'),content:Column(mainAxisSize:MainAxisSize.min,children:[const LinearProgressIndicator(),const SizedBox(height:12),Text(v)]),actions:[TextButton(onPressed:gate.committing?null:cancel,child:const Text('Cancel'))]))));
+      final route=DialogRoute<void>(context:context,barrierDismissible:false,builder:(_)=>PopScope(canPop:false,child:ValueListenableBuilder<String>(valueListenable:progress,builder:(_,v,__)=>LunaAlertDialog(title:const Text('Import PDF'),content:Column(mainAxisSize:MainAxisSize.min,children:[const LinearProgressIndicator(),const SizedBox(height:12),Text(v)]),actions:[TextButton(onPressed:gate.committing?null:cancel,child:const Text('Cancel'))]))));
       unawaited(Navigator.of(context).push(route));
       try{
         stage='picker';

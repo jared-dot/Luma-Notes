@@ -18,6 +18,7 @@ import 'package:image_picker/image_picker.dart';
 import 'model.dart';
 import 'windows_platform.dart';
 import 'luna_glass.dart';
+import 'smooth_wheel.dart';
 export 'luna_glass.dart';
 import 'brush_math.dart';
 import 'shared_pen_toolbar.dart';
@@ -58,7 +59,7 @@ Future<T?> showLunaPopup<T>(BuildContext context, Rect anchor, Widget Function(B
     final keyboard=media.viewInsets.bottom;
     final area=Size(c.maxWidth,math.max(0.0,c.maxHeight-keyboard));
     final relative=anchor.translate(-safe.left,-safe.top);
-    return Align(alignment:Alignment.topLeft,child:SizedBox(width:area.width,height:area.height,child:CustomSingleChildLayout(delegate:_LunaPopupLayout(relative,above,centered,width,maxHeight),child:Material(type:MaterialType.transparency,child:Pill(radius:24,child:StatefulBuilder(builder:(c,update)=>focusMenu?SingleChildScrollView(child:builder(c,update)):builder(c,update)))))));
+    return Align(alignment:Alignment.topLeft,child:SizedBox(width:area.width,height:area.height,child:CustomSingleChildLayout(delegate:_LunaPopupLayout(relative,above,centered,width,maxHeight),child:LunaModalSurface(child:StatefulBuilder(builder:(c,update)=>focusMenu?SingleChildScrollView(child:builder(c,update)):builder(c,update))))));
   })),transitionBuilder:(_,a,__,child)=>FadeTransition(opacity:a,child:ScaleTransition(scale:Tween<double>(begin:.82,end:1).animate(CurvedAnimation(parent:a,curve:Curves.easeOutBack,reverseCurve:Curves.easeInCubic)),alignment:align,child:child)));
 }
 Rect lunaAnchor(BuildContext context){final box=context.findRenderObject();return box is RenderBox&&box.attached&&box.hasSize?box.localToGlobal(Offset.zero)&box.size:Rect.fromCenter(center:MediaQuery.sizeOf(context).center(Offset.zero),width:1,height:1);}
@@ -139,7 +140,7 @@ class DocumentScrollController extends ScrollController {
   DocumentScrollController():super(keepScrollOffset:false);
   double? pendingOffset;
   double get requestedOffset=>pendingOffset??(hasClients?offset:0.0);
-  void moveTo(double target){if(!hasClients)return;final p=position;if(!p.hasContentDimensions)return;final clamped=target.clamp(p.minScrollExtent,p.maxScrollExtent).toDouble();if((clamped-p.pixels).abs()>1e-6)jumpTo(clamped);}
+  void moveTo(double target){if(!hasClients)return;final p=position;LunaWheelMotion.cancelPosition(p);if(!p.hasContentDimensions)return;final clamped=target.clamp(p.minScrollExtent,p.maxScrollExtent).toDouble();if((clamped-p.pixels).abs()>1e-6)jumpTo(clamped);}
   void flush(){final target=pendingOffset;pendingOffset=null;if(target!=null)moveTo(target);}
   @override ScrollPosition createScrollPosition(ScrollPhysics physics,ScrollContext context,ScrollPosition? oldPosition)=>_DocumentScrollPosition(this,physics:physics,context:context,oldPosition:oldPosition);
 }
@@ -300,7 +301,7 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
   double get padMagnification=>math.max(.01,padPanelRect.width/math.max(1.0,padTargetSize.width));
   Size get padTargetSize{final w=math.min(padSelectionSize.width,math.min(padPageSize.width,padPageSize.height*padAspect));return Size(w,w/padAspect);}
   void refreshEasyPad(){if(padOpen)padOverlayRevision.value++;}
-  void closeEasyWritingPad(){
+  void closeEasyWritingPad(){if(Platform.isWindows)LunaWheelMotion.cancelAll();
     if(!padOpen||padWriting)return;
     final previous=padPreviousZoom;
     padRelativeRefit=null;padDragGrab=null;
@@ -446,14 +447,14 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
     final ref=PdfSourceRef.parse(rawPage['pdfBackground']);if(ref==null)return;
     final failure=NativePdfCache.instance.failureFor(ref);
     final text=failure==null?'PDF page ${ref.page+1}: no render failure has been reported yet.':'PDF page ${ref.page+1}\n$failure';
-    final retry=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('PDF page diagnostics'),content:SelectableText(text),actions:[TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:text)),child:const Text('Copy diagnostics')),TextButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Retry page')),TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Close'))]));
+    final retry=await showDialog<bool>(context:context,builder:(c)=>LunaAlertDialog(title:const Text('PDF page diagnostics'),content:SelectableText(text),actions:[TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:text)),child:const Text('Copy diagnostics')),TextButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Retry page')),TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Close'))]));
     if(retry==true&&mounted)setState(()=>pdfRetryRevisions.update(ref.encoded,(value)=>value+1,ifAbsent:()=>1));
   }
   bool get darkPdf=>widget.vault.preferences['darkPdf']!=false;
   bool get separateEditorHeader=>widget.desktopLease!=null||LunaLayoutSpec.of(context).separateEditorHeader;
   double topPageGutter(double scale){if(separateEditorHeader)return 12/scale;final safe=MediaQuery.paddingOf(context).top;return math.max(64+safe/scale,(safe+88)/scale);}
   double headerGutterChange(double before,double after)=>!continuous||identical(scrollAnchorPage,pages.first)?topPageGutter(after)-topPageGutter(before):0.0;
-  void updateViewport(double value,Offset oldFocal,Offset newFocal){if(padOpen)return;SettledTiles.interaction();
+  void updateViewport(double value,Offset oldFocal,Offset newFocal){if(padOpen)return;LunaWheelMotion.cancelAll();SettledTiles.interaction();
     final previous=zoom;final next=value.clamp(.15,4.0).toDouble();
     if(viewportWidth<=0||viewportHeight<=0)return;
     final old=Offset(horizontalScroll.requestedOffset,pageScroll.requestedOffset);
@@ -467,8 +468,28 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
     if(viewportUpdateScheduled)return;viewportUpdateScheduled=true;
     WidgetsBinding.instance.addPostFrameCallback((_){viewportUpdateScheduled=false;if(!mounted)return;horizontalScroll.flush();pageScroll.flush();});
   }
+  // The viewport is scaled in a FittedBox. Only wheel input is animated;
+  // jumpTo/moveTo remain immediate for cursor correction, ink and selection.
+  VoidCallback? documentWheelAction(PointerScrollEvent event){
+    if(!desktop||padOpen)return null;
+    final keyboard=HardwareKeyboard.instance;
+    final safe=!canvasLocked&&!resizing&&!pinching&&pointer==null&&!nativeBusy;
+    if(keyboard.isControlPressed){return (){LunaWheelMotion.cancelAll();if(safe&&event.scrollDelta.dy!=0){final at=event.localPosition;updateViewport(zoom*(event.scrollDelta.dy>0 ? .9 : 1.1),at,at);}};}
+    if(mode!='ink')return null;
+    return (){
+      if(!safe)return;
+      SettledTiles.interaction();
+      final smooth=wheelMotionAllowed(context)&&discreteWheel(event);
+      final shift=keyboard.isShiftPressed&&event.kind==ui.PointerDeviceKind.mouse;
+      final dx=(shift?event.scrollDelta.dy:event.scrollDelta.dx)/zoom;
+      final dy=(shift?event.scrollDelta.dx:event.scrollDelta.dy)/zoom;
+      if(!smooth)LunaWheelMotion.cancelAll();
+      if(Platform.isWindows){LunaWheelMotion.controller(pageScroll,dy,smooth:smooth);LunaWheelMotion.controller(horizontalScroll,dx,smooth:smooth);}
+      else{pageScroll.moveTo(pageScroll.requestedOffset+dy);horizontalScroll.moveTo(horizontalScroll.requestedOffset+dx);}
+    };
+  }
   double desktopPinchScale=1;
-  void desktopPanZoomStart(PointerPanZoomStartEvent e){if(!desktop||padOpen||pointer!=null||nativeBusy||resizing)return;desktopPinchScale=1;}
+  void desktopPanZoomStart(PointerPanZoomStartEvent e){if(Platform.isWindows)LunaWheelMotion.cancelAll();if(!desktop||padOpen||pointer!=null||nativeBusy||resizing)return;desktopPinchScale=1;}
   void desktopPanZoomUpdate(PointerPanZoomUpdateEvent e){if(!desktop||padOpen||pointer!=null||nativeBusy||resizing)return;
     final scale=e.scale;if(!scale.isFinite||scale<=0)return;final factor=scale/desktopPinchScale;desktopPinchScale=scale;
     final focal=e.localPosition;updateViewport(zoom*factor,focal,focal+e.panDelta);
@@ -533,7 +554,7 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
   void setView(bool value){if(continuous==value)return;clearDocumentSelection();setState((){continuous=value;resetDocumentAnchor();});widget.vault.setPreference('continuous-${note['id']}',value);}
   List<dynamic>? transformOriginal;Rect? transformStart;Offset transformDelta=Offset.zero;Offset transformHandle=Offset.zero;String? selectedElement; bool pageSidebar=false,pageSidebarVisited=false; bool resizing=false; Offset? rotationCenter;double rotationStart=0,angleStart=0; double? liveRotation; double nibAngle=45,penOpacity=1;bool canvasLocked=false; final Map<String,List<num>> penPresets={};
   void savePens(){penPresets[penTool]=[inkColor,width,penOpacity,nibAngle];widget.vault.setPreference('penPresets',penPresets);}
-  Future<int?> customColor(BuildContext ctx,int initial)async{var value=initial.toRadixString(16).padLeft(8,'0').substring(2);return showDialog<int>(context:ctx,builder:(c)=>AlertDialog(title:const Text('Custom color'),content:TextFormField(initialValue:value,maxLength:6,decoration:const InputDecoration(prefixText:'#',hintText:'RRGGBB'),onChanged:(v)=>value=v),actions:[TextButton(onPressed:(){final n=int.tryParse(value,radix:16);if(n!=null&&value.length==6)Navigator.pop(c,0xff000000|n);},child:const Text('Apply'))]));} final styleKey=GlobalKey(),penKey=GlobalKey();
+  Future<int?> customColor(BuildContext ctx,int initial)async{var value=initial.toRadixString(16).padLeft(8,'0').substring(2);return showDialog<int>(context:ctx,builder:(c)=>LunaAlertDialog(title:const Text('Custom color'),content:TextFormField(initialValue:value,maxLength:6,decoration:const InputDecoration(prefixText:'#',hintText:'RRGGBB'),onChanged:(v)=>value=v),actions:[TextButton(onPressed:(){final n=int.tryParse(value,radix:16);if(n!=null&&value.length==6)Navigator.pop(c,0xff000000|n);},child:const Text('Apply'))]));} final styleKey=GlobalKey(),penKey=GlobalKey();
   int inkColor=0xff202124; double width=2.5; int? pointer; Json? currentStroke; List<dynamic>? beforeStroke;
   List get pages=>note['pages'] as List;
   Json get page=>Map<String,dynamic>.from(pages[index] as Map);
@@ -754,14 +775,14 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
   }
   ValueNotifier<int> inkRevision(Map page)=>completedInkRefresh.putIfAbsent(page,()=>ValueNotifier<int>(0));
   void loadPage(){session(rawPage);selectedInk.clear();lasso.clear();}
-  void changed({bool needsFlow=true}){if(padOpen&&needsFlow)refreshEasyPad();pending=true;editSerial++;widget.vault.lastEdit=DateTime.now();scheduleSave();if(needsFlow&&!flowApplying&&!closing){flowDirty.add(rawPage);scheduleFlow();}}
+  void changed({bool needsFlow=true}){if(Platform.isWindows)LunaWheelMotion.cancelAll();widget.vault.observeDraftEdit({...note,'title':title.text});if(padOpen&&needsFlow)refreshEasyPad();pending=true;editSerial++;widget.vault.lastEdit=DateTime.now();scheduleSave();if(needsFlow&&!flowApplying&&!closing){flowDirty.add(rawPage);scheduleFlow();}}
   void scheduleSave(){timer?.cancel();timer=Timer(const Duration(milliseconds:1200),(){if(pointer!=null||nativeBusy||padWriting||resizing||pinching||idleSaving||SettledTiles.interacting){scheduleSave();return;}unawaited(saveIdle());});}
   void captureDocument(){note['title']=title.text;updatePageDelta(rawPage,controller.document.toDelta().toJson());}
   Future<void> saveIdle()async{if(!pending||idleSaving||!mounted)return;flushFlow();idleSaving=true;final serial=editSerial,generation=saveGeneration;PreparedEditorSave? prepared;final sw=Stopwatch()..start();try{captureDocument();prepared=await widget.vault.prepareSave(pruneInactiveAttachments(note,removedAttachmentAnchors));if(!mounted||generation!=saveGeneration)return;if(pointer!=null||nativeBusy||padWriting||resizing||pinching||serial!=editSerial){scheduleSave();return;}if(prepared!=null&&!widget.vault.commitPrepared(prepared)){scheduleSave();return;}pending=false;}catch(_){if(mounted&&generation==saveGeneration){ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content:Text('Could not save the note yet. Your edits are retained; retrying.')));scheduleSave();}}finally{prepared?.discard();idleSaving=false;StorageMetrics.record(sw.elapsed);}}
-  void save(){timer?.cancel();if(!closing&&(pointer!=null||nativeBusy||padWriting||resizing||pinching)){scheduleSave();return;}if(!closing)flushFlow();saveGeneration++;if(!pending)return;final sw=Stopwatch()..start();captureDocument();widget.vault.save(pruneInactiveAttachments(note,removedAttachmentAnchors));pending=false;StorageMetrics.record(sw.elapsed);}
+  void save(){timer?.cancel();if(!closing&&(pointer!=null||nativeBusy||padWriting||resizing||pinching)){scheduleSave();return;}if(!closing)flushFlow();saveGeneration++;if(!pending)return;final sw=Stopwatch()..start();captureDocument();try{widget.vault.save(pruneInactiveAttachments(note,removedAttachmentAnchors));pending=false;}catch(_){widget.vault.protectDraft(note['id'] as String);rethrow;}StorageMetrics.record(sw.elapsed);}
   @override void didHaveMemoryPressure(){_pageScenes.clear();SettledTiles.clear();_AttachmentImagePool.clear();InkPainter.clearCache();widget.vault.clearHydrationCache();previewCache.clear();final unused=sessions.keys.where((p)=>!identical(p,rawPage)&&pageKeys[p]?.currentContext==null).toList();for(final p in unused){final old=sessions.remove(p);old?.dispose();} }
-  @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.paused||state==AppLifecycleState.inactive||state==AppLifecycleState.detached){finishStroke();nativeBusy=false;widget.vault.inkInProgress=false;save();}}
-  void switchPage(int i,{bool reveal=true}){
+  @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.paused||state==AppLifecycleState.inactive||state==AppLifecycleState.detached){if(Platform.isWindows)LunaWheelMotion.cancelAll();finishStroke();nativeBusy=false;widget.vault.inkInProgress=false;save();}}
+  void switchPage(int i,{bool reveal=true}){if(reveal&&Platform.isWindows)LunaWheelMotion.cancelAll();
     if(i<0||i>=pages.length||resizingPaper!=null)return;clearDocumentSelection();
     final target=pages[i] as Map;
     if(i!=index){if(padWriting||nativeBusy)return;final keepPad=padOpen;focus.unfocus();allowTextFocus();finishStroke();if(pending){captureDocument();scheduleSave();}setState((){index=i;selectedElement=null;loadPage();if(keepPad){padOwner=rawPage;padAnchor=const Offset(30,90);}});if(keepPad)WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&padOpen){clampEasyAnchor();refreshEasyPad();}});elementRefresh.value++;widget.vault.rememberView(note['id'] as String,index,padOpen?padPreviousZoom:zoom);}
@@ -775,7 +796,7 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
 
   Json duplicatePage(Map raw){final p=copyJson(Map<String,dynamic>.from(raw));p.remove('flowContinuation');p.remove('flowJoin');final ids=<String,String>{};for(final kind in ['images','tables','audio']){for(final item in (p[kind] as List? ?? [])){final old=item['id'];if(old is String){final fresh=newId();ids[old]=fresh;item['id']=fresh;}}}for(final op in p['delta'] as List){final insert=op['insert'];if(insert is Map&&insert['custom'] is String){try{final data=jsonDecode(insert['custom'] as String) as Map;final id=data['luna-element'];if(ids.containsKey(id)){data['luna-element']=ids[id];insert['custom']=jsonEncode(data);}}catch(_){}}}return p;}
   void addPage(){if(resizingPaper!=null)return;clearDocumentSelection();save();pages.add(freshPage(rawPage));pending=true;switchPage(pages.length-1);changed();}
-  void changeMode(String next){if(padWriting||resizingPaper!=null)return;clearDocumentSelection();if(padOpen&&next!='ink')closeEasyWritingPad();finishStroke();flushFlow();if(pending)scheduleSave();if(next!='text')hideKeyboard();allowTextFocus();setState((){mode=next;if(next=='ink'){penTrayVisible=true;penTrayMinimized=false;}selectedElement=null;selectedInk.clear();lasso.clear();});elementRefresh.value++;if(next=='text')WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&mode=='text'){focus.requestFocus();session(rawPage).keyboardKey.currentState?.requestKeyboard();}});}
+  void changeMode(String next){if(Platform.isWindows)LunaWheelMotion.cancelAll();if(padWriting||resizingPaper!=null)return;clearDocumentSelection();if(padOpen&&next!='ink')closeEasyWritingPad();finishStroke();flushFlow();if(pending)scheduleSave();if(next!='text')hideKeyboard();allowTextFocus();setState((){mode=next;if(next=='ink'){penTrayVisible=true;penTrayMinimized=false;}selectedElement=null;selectedInk.clear();lasso.clear();});elementRefresh.value++;if(next=='text')WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&mode=='text'){focus.requestFocus();session(rawPage).keyboardKey.currentState?.requestKeyboard();}});}
   @override void dispose(){paperResizeTicker?.dispose();widget.desktopLease?.release();dropSubscription?.cancel();holdShapeTimer?.cancel();HardwareKeyboard.instance.removeHandler(desktopKey);endDocumentDrag();closing=true;if(resizingPaper!=null){timeline.record(pages,index);if(resizingPaper!['height']!=paperResizeStart)pending=true;resizingPaper=null;resizing=false;}flowTimer?.cancel();WidgetsBinding.instance.removeObserver(this);finishStroke(notify:false);nativeBusy=false;widget.vault.inkInProgress=false;save();padOverlayRevision.dispose();padLiveCache.clear();_pageScenes.clear();widget.vault.rememberView(note['id'] as String,index,padOpen?padPreviousZoom:zoom,immediate:true);for(final p in sessions.values){p.dispose();}title.dispose();_pinchCamera.dispose();pageScroll.dispose();horizontalScroll.dispose();desktopFormatScroll.dispose();desktopFormatOverflow.dispose();elementRefresh.dispose();for(final n in geometryRefresh.values){n.dispose();}inkRepaint.dispose();for(final notifier in completedInkRefresh.values){notifier.dispose();}liveInkCache.clear();InkPainter.clearCache();super.dispose();}
   List<dynamic> cloneInk()=>jsonDecode(jsonEncode(ink)) as List<dynamic>;
   void snapshot(){flushFlow();}
@@ -844,7 +865,7 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
     final destination=pages.indexOf(target);if(destination!=index)switchPage(destination);chooseElement(id);changed();
   }
   Future<void> chooseAttachmentPage(Map owner,Map item)async{
-    hideKeyboard();final dest=await showDialog<int>(context:context,builder:(c)=>SimpleDialog(title:const Text('Move attachment to page'),children:[for(var i=0;i<pages.length;i++)if(!identical(pages[i],owner))SimpleDialogOption(onPressed:()=>Navigator.pop(c,i),child:Text('Page ${i+1}'))]));
+    hideKeyboard();final dest=await showDialog<int>(context:context,builder:(c)=>LunaSimpleDialog(title:const Text('Move attachment to page'),children:[for(var i=0;i<pages.length;i++)if(!identical(pages[i],owner))SimpleDialogOption(onPressed:()=>Navigator.pop(c,i),child:Text('Page ${i+1}'))]));
     if(dest==null||!mounted||!pages.any((p)=>identical(p,owner))||dest>=pages.length)return;
     try{final target=pages[dest] as Map;moveAttachment(owner,target,item,session(target).controller.document.length-1,(item['x'] as num? ?? .5).toDouble());}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not move attachment: $e')));}
   }
@@ -881,7 +902,7 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
   void redo(){finishStroke();restoreTimeline(true);}
   List<double> point(PointerEvent e,double w)=>[(e.localPosition.dx/w).clamp(0.0,1.0).toDouble(),e.localPosition.dy.clamp(0.0,(rawPage['height'] as num).toDouble()).toDouble(), widget.vault.preferences['stylusPressure']!=false?stylusPressure(e):.5];
   void eraseAt(Offset p,double w){if(penTool=='area'){final result=<dynamic>[];for(final stroke in ink){final bounds=InkPainter.strokeBounds(stroke as Map);final radius=math.max(8.0,width*3);if(!Rect.fromLTRB(bounds.left*w,bounds.top,bounds.right*w,bounds.bottom).inflate(radius).contains(p)||!(stroke['points'] as List).any((a)=>(Offset((a[0] as num).toDouble()*w,(a[1] as num).toDouble())-p).distance<radius)){result.add(stroke);continue;}final run=<dynamic>[];void flush(){if(run.isNotEmpty){result.add({...Map<String,dynamic>.from(stroke),'points':List<dynamic>.from(run)});run.clear();}}for(final a in stroke['points'] as List){if((Offset((a[0] as num).toDouble()*w,(a[1] as num).toDouble())-p).distance<math.max(8,width*3)){flush();}else{run.add(a);}}flush();}ink..clear()..addAll(result);return;}ink.removeWhere((s){final bounds=InkPainter.strokeBounds(s as Map);if(!Rect.fromLTRB(bounds.left*w,bounds.top,bounds.right*w,bounds.bottom).inflate(18).contains(p))return false;final pts=s['points'] as List;Offset? prev;for(final a in pts){final v=Offset((a[0] as num).toDouble()*w,(a[1] as num).toDouble());if((v-p).distance<18)return true;if(prev!=null){final d=v-prev;final l=d.distanceSquared;final t=l==0?0.0:(((p-prev).dx*d.dx+(p-prev).dy*d.dy)/l).clamp(0.0,1.0).toDouble();if((prev+d*t-p).distance<18)return true;}prev=v;}return false;});}
-  void clearInkOnPage()async{final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('Clear page drawings?'),content:const Text('Remove all handwriting and drawing strokes from this page? Text and attachments are kept.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),TextButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Clear'))]));if(yes!=true||!mounted)return;snapshot();detachInk();setState(()=>ink.clear());timeline.record(pages,index);inkRevision(rawPage).value++;changed(needsFlow:false);}
+  void clearInkOnPage()async{final yes=await showDialog<bool>(context:context,builder:(c)=>LunaAlertDialog(title:const Text('Clear page drawings?'),content:const Text('Remove all handwriting and drawing strokes from this page? Text and attachments are kept.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),TextButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Clear'))]));if(yes!=true||!mounted)return;snapshot();detachInk();setState(()=>ink.clear());timeline.record(pages,index);inkRevision(rawPage).value++;changed(needsFlow:false);}
   StyleStrokeIndex? styleIndex;
   final styledIndices=<int>{};Offset? stylePrevious;
   String get styleBrush=>widget.vault.preferences['changeStyleBrush'] as String? ?? 'keep';
@@ -910,7 +931,7 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
     default:pts=[a,end];}
     if(currentStroke!=null)currentStroke!['points']=pts.map((o)=>[o.dx/w,o.dy,1.0]).toList();
   }
-  void beginNativeInk(){if(!mounted)return;if(flowDirty.isNotEmpty||flowRecord)flushFlow();SettledTiles.interaction();nativeBusy=true;widget.vault.inkInProgress=true;widget.vault.lastEdit=DateTime.now();timer?.cancel();}
+  void beginNativeInk(){if(!mounted)return;if(Platform.isWindows)LunaWheelMotion.cancelAll();if(flowDirty.isNotEmpty||flowRecord)flushFlow();SettledTiles.interaction();nativeBusy=true;widget.vault.inkInProgress=true;widget.vault.lastEdit=DateTime.now();timer?.cancel();}
   void cancelNativeInk(){if(!mounted)return;SettledTiles.interaction();nativeBusy=false;widget.vault.inkInProgress=false;if(pending)scheduleSave();}
   void commitNativeInk(Map raw,double w,Json style,List<double> samples,{bool heldAtEnd=false}){
     SettledTiles.interaction();nativeBusy=false;widget.vault.inkInProgress=false;
@@ -1010,8 +1031,8 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
     clearStyleGesture();cancelHeldPreview(restore:false);pointer=null;widget.vault.inkInProgress=false;currentStroke=null;beforeStroke=null;shapeStart=null;lassoGlobalOrigin=null;movingSelection=false;liveInkCache.clear();if(notify&&mounted){inkRepaint.value++;inkRevision(rawPage).value++;if(ordinary&&!penTrayMinimized&&!padOpen){setState(()=>penTrayMinimized=true);}else if(!ordinary||wasHeight!=rawPage['height'])setState((){});}
   }
   void cancelStroke(){if(pointer==null)return;clearStyleGesture();cancelHeldPreview();final changedInk=penTool!='lasso'||movingSelection;setState((){if(changedInk)rawPage['ink']=beforeStroke??[];lasso.clear();selectedInk.clear();});pointer=null;widget.vault.inkInProgress=false;currentStroke=null;beforeStroke=null;shapeStart=null;lassoGlobalOrigin=null;movingSelection=false;lassoTranslation=Offset.zero;inkRevision(rawPage).value++;liveInkCache.clear();inkRepaint.value++;if(pending)scheduleSave();}
-  Future<void> chooseWidth() async {double value=width;final result=await showDialog<double>(context:context,builder:(c)=>StatefulBuilder(builder:(c,update)=>AlertDialog(title:const Text('Stroke thickness'),content:Column(mainAxisSize:MainAxisSize.min,children:[Text('${value.toStringAsFixed(1)} pt'),Slider(value:value,min:1,max:24,onChanged:(v)=>update(()=>value=v))]),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),TextButton(onPressed:()=>Navigator.pop(c,value),child:const Text('Apply'))])));if(result!=null&&mounted)setState(()=>width=result);}
-  Future<void> chooseInk() async {final selected=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Ink color'),content:Wrap(spacing:12,runSpacing:12,children:[0xff202124,0xff1459c7,0xffcf3333,0xff23946b,0xffdcb12c,0xff8744b5,0xffffffff].map((c)=>InkWell(onTap:()=>Navigator.pop(ctx,c),child:CircleAvatar(backgroundColor:Color(c),child:c==inkColor?const Icon(Icons.check,color:Colors.grey):null))).toList())));if(selected!=null&&mounted)setState(()=>inkColor=selected);}
+  Future<void> chooseWidth() async {double value=width;final result=await showDialog<double>(context:context,builder:(c)=>StatefulBuilder(builder:(c,update)=>LunaAlertDialog(title:const Text('Stroke thickness'),content:Column(mainAxisSize:MainAxisSize.min,children:[Text('${value.toStringAsFixed(1)} pt'),Slider(value:value,min:1,max:24,onChanged:(v)=>update(()=>value=v))]),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),TextButton(onPressed:()=>Navigator.pop(c,value),child:const Text('Apply'))])));if(result!=null&&mounted)setState(()=>width=result);}
+  Future<void> chooseInk() async {final selected=await showDialog<int>(context:context,builder:(ctx)=>LunaAlertDialog(title:const Text('Ink color'),content:Wrap(spacing:12,runSpacing:12,children:[0xff202124,0xff1459c7,0xffcf3333,0xff23946b,0xffdcb12c,0xff8744b5,0xffffffff].map((c)=>InkWell(onTap:()=>Navigator.pop(ctx,c),child:CircleAvatar(backgroundColor:Color(c),child:c==inkColor?const Icon(Icons.check,color:Colors.grey):null))).toList())));if(selected!=null&&mounted)setState(()=>inkColor=selected);}
   void migrateEmbeds(Map rawPage)=>migratePageEmbeds(rawPage);
   void insertElement(String kind,Json item){clearDocumentSelection();
     if(kind=='images')item['anchorMode']??='flow';
@@ -1025,11 +1046,11 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
   Map? attachmentById(Map owner,String id){for(final kind in attachmentKinds){for(final item in owner[kind] as List? ?? []){if(item['id']==id)return item as Map;}}return null;}
   Widget renderSingleElement(String id,Map owner,double available,{bool preview=false}){for(final kind in attachmentKinds){final items=owner[kind] as List? ?? [];final i=items.indexWhere((x)=>x['id']==id);if(i>=0)return kind=='images'?imageTile(i,owner,floatingWidth:available,preview:preview):kind=='audio'?audioTile(i,owner,floatingWidth:available,preview:preview):tableTile(i,owner,floatingWidth:available,preview:preview);}return const SizedBox.shrink();}
   Future<void> addImage({String? droppedPath,Uint8List? clipboardBytes}) async {try{final owner=rawPage;final Uint8List original;if(clipboardBytes!=null){original=clipboardBytes;}else if(Platform.isWindows){final picked=droppedPath==null?await FilePicker.platform.pickFiles(type:FileType.image):null;final path=droppedPath??picked?.files.single.path;if(path==null||!mounted)return;final file=File(path);if(await file.length()>64*1024*1024)throw const FormatException('Image exceeds 64 MiB');original=await file.readAsBytes();}else{final picked=await ImagePicker().pickImage(source:ImageSource.gallery,maxWidth:1800,maxHeight:1800,imageQuality:85);if(picked==null||!mounted)return;original=await picked.readAsBytes();}if(!mounted)return;final bytes=await cropPhoto(context,original);if(bytes==null||!mounted)return;if(bytes.length>8*1024*1024)throw Exception('Image is too large (8 MB limit).');final decoded=await ui.instantiateImageCodec(bytes);double ratio=1;try{final frame=await decoded.getNextFrame();ratio=frame.image.width/math.max(1,frame.image.height);frame.image.dispose();}finally{decoded.dispose();}if(!mounted)return;final logical=(rawPage['paperWidth'] as num? ?? basePageWidth).toDouble();final maxW=math.max(40.0,logical-64);final initialW=math.min(maxW*.85,math.max(80.0,((rawPage['height'] as num).toDouble()-100)*ratio));final id=newId();final encoded=await compute(base64Encode,bytes);if(!mounted||!identical(rawPage,owner))return;insertElement('images',{'id':id,'data':encoded,'w':initialW/maxW,'h':initialW/ratio,'aspect':ratio});}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$e')));}}
-  Future<void> addTable() async {var rows=3,cols=2;final shape=await showDialog<(int,int)>(context:context,builder:(c)=>StatefulBuilder(builder:(c,update)=>AlertDialog(title:const Text('Insert table'),content:Column(mainAxisSize:MainAxisSize.min,children:[Row(children:[const Expanded(child:Text('Rows')),IconButton(onPressed:rows>1?()=>update(()=>rows--):null,icon:const Icon(Icons.remove)),Text('$rows'),IconButton(onPressed:rows<30?()=>update(()=>rows++):null,icon:const Icon(Icons.add))]),Row(children:[const Expanded(child:Text('Columns')),IconButton(onPressed:cols>1?()=>update(()=>cols--):null,icon:const Icon(Icons.remove)),Text('$cols'),IconButton(onPressed:cols<12?()=>update(()=>cols++):null,icon:const Icon(Icons.add))])]),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,(rows,cols)),child:const Text('Insert'))])));if(shape!=null&&mounted){final id=newId();insertElement('tables',{'id':id,'rows':List.generate(shape.$1,(_)=>List.filled(shape.$2,'',growable:true)),'h':math.max(140.0,shape.$1*42.0)});}}
-  Future<void> removePage({int? at}) async {clearDocumentSelection();final target=at??index;if(target<0||target>=pages.length)return;final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('Remove this page?'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),TextButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Remove'))]));if(yes!=true||!mounted||target>=pages.length)return;focus.unfocus();finishStroke();final old=pages[target] as Map;save();final actualTarget=pages.indexWhere((p)=>identical(p,old));if(actualTarget<0)return;final oldSession=sessions.remove(old);setState((){removedPages.add(copyJson(Map<String,dynamic>.from(old)));removedPagePositions.add(actualTarget);pages.removeAt(actualTarget);if(pages.isEmpty)pages.add(freshPage(old));if(actualTarget<index)index--;index=math.min(index,pages.length-1);selectedElement=null;loadPage();resetDocumentAnchor();});removedAttachmentAnchors.remove(old);previewCache.remove(old);final oldInk=completedInkRefresh.remove(old);WidgetsBinding.instance.addPostFrameCallback((_){oldInk?.dispose();});pageKeys.remove(old);paperKeys.remove(old);WidgetsBinding.instance.addPostFrameCallback((_){oldSession?.dispose();});changed();}
-  Future<void> moveFolder() async {final folders=widget.vault.records.values.where((r)=>r['kind']=='folder'&&r['deleted']!=true);final id=await showDialog<String>(context:context,builder:(c)=>SimpleDialog(title:const Text('Move to folder'),children:[SimpleDialogOption(onPressed:()=>Navigator.pop(c,''),child:const Text('Uncategorized')),...folders.map((f)=>SimpleDialogOption(onPressed:()=>Navigator.pop(c,f['id']),child:Text(f['title'] as String)))]));if(id!=null&&mounted){setState(()=>note['folder']=id);changed();}}
+  Future<void> addTable() async {var rows=3,cols=2;final shape=await showDialog<(int,int)>(context:context,builder:(c)=>StatefulBuilder(builder:(c,update)=>LunaAlertDialog(title:const Text('Insert table'),content:Column(mainAxisSize:MainAxisSize.min,children:[Row(children:[const Expanded(child:Text('Rows')),IconButton(onPressed:rows>1?()=>update(()=>rows--):null,icon:const Icon(Icons.remove)),Text('$rows'),IconButton(onPressed:rows<30?()=>update(()=>rows++):null,icon:const Icon(Icons.add))]),Row(children:[const Expanded(child:Text('Columns')),IconButton(onPressed:cols>1?()=>update(()=>cols--):null,icon:const Icon(Icons.remove)),Text('$cols'),IconButton(onPressed:cols<12?()=>update(()=>cols++):null,icon:const Icon(Icons.add))])]),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,(rows,cols)),child:const Text('Insert'))])));if(shape!=null&&mounted){final id=newId();insertElement('tables',{'id':id,'rows':List.generate(shape.$1,(_)=>List.filled(shape.$2,'',growable:true)),'h':math.max(140.0,shape.$1*42.0)});}}
+  Future<void> removePage({int? at}) async {clearDocumentSelection();final target=at??index;if(target<0||target>=pages.length)return;final yes=await showDialog<bool>(context:context,builder:(c)=>LunaAlertDialog(title:const Text('Remove this page?'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),TextButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Remove'))]));if(yes!=true||!mounted||target>=pages.length)return;focus.unfocus();finishStroke();final old=pages[target] as Map;save();final actualTarget=pages.indexWhere((p)=>identical(p,old));if(actualTarget<0)return;final oldSession=sessions.remove(old);setState((){removedPages.add(copyJson(Map<String,dynamic>.from(old)));removedPagePositions.add(actualTarget);pages.removeAt(actualTarget);if(pages.isEmpty)pages.add(freshPage(old));if(actualTarget<index)index--;index=math.min(index,pages.length-1);selectedElement=null;loadPage();resetDocumentAnchor();});removedAttachmentAnchors.remove(old);previewCache.remove(old);final oldInk=completedInkRefresh.remove(old);WidgetsBinding.instance.addPostFrameCallback((_){oldInk?.dispose();});pageKeys.remove(old);paperKeys.remove(old);WidgetsBinding.instance.addPostFrameCallback((_){oldSession?.dispose();});changed();}
+  Future<void> moveFolder() async {final folders=widget.vault.records.values.where((r)=>r['kind']=='folder'&&r['deleted']!=true);final id=await showDialog<String>(context:context,builder:(c)=>LunaSimpleDialog(title:const Text('Move to folder'),children:[SimpleDialogOption(onPressed:()=>Navigator.pop(c,''),child:const Text('Uncategorized')),...folders.map((f)=>SimpleDialogOption(onPressed:()=>Navigator.pop(c,f['id']),child:Text(f['title'] as String)))]));if(id!=null&&mounted){setState(()=>note['folder']=id);changed();}}
   String folderName(){final r=widget.vault.records[note['folder']];return r==null||r['deleted']==true?'Uncategorized':r['title'] as String;}
-  Future<void> find() async {clearDocumentSelection();final query=TextEditingController();final value=await showDialog<String>(context:context,builder:(c)=>AlertDialog(title:const Text('Find in note'),content:TextField(controller:query,autofocus:true,onSubmitted:(v)=>Navigator.pop(c,v)),actions:[TextButton(onPressed:()=>Navigator.pop(c,query.text),child:const Text('Find'))]));query.dispose();if(!mounted||value==null||value.isEmpty)return;save();for(int n=0;n<pages.length;n++){final i=(index+n)%pages.length;final plain=i==index?controller.document.toPlainText():q.Document.fromJson(pages[i]['delta'] as List).toPlainText();final start=plain.toLowerCase().indexOf(value.toLowerCase());if(start<0)continue;if(i!=index)switchPage(i);changeMode('text');controller.updateSelection(TextSelection(baseOffset:start,extentOffset:start+value.length),q.ChangeSource.local);return;}ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No match in notebook')));}
+  Future<void> find() async {clearDocumentSelection();final query=TextEditingController();final value=await showDialog<String>(context:context,builder:(c)=>LunaAlertDialog(title:const Text('Find in note'),content:TextField(controller:query,autofocus:true,onSubmitted:(v)=>Navigator.pop(c,v)),actions:[TextButton(onPressed:()=>Navigator.pop(c,query.text),child:const Text('Find'))]));query.dispose();if(!mounted||value==null||value.isEmpty)return;save();for(int n=0;n<pages.length;n++){final i=(index+n)%pages.length;final plain=i==index?controller.document.toPlainText():q.Document.fromJson(pages[i]['delta'] as List).toPlainText();final start=plain.toLowerCase().indexOf(value.toLowerCase());if(start<0)continue;if(i!=index)switchPage(i);changeMode('text');controller.updateSelection(TextSelection(baseOffset:start,extentOffset:start+value.length),q.ChangeSource.local);return;}ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No match in notebook')));}
   final infoKey=GlobalKey(); final List<Json> removedPages=[];final List<int> removedPagePositions=[];
   void insertPageAt(int at){clearDocumentSelection();save();pages.insert(at,freshPage(rawPage));if(at<=index)index++;pending=true;switchPage(at);changed();}
   void movePage(int delta){clearDocumentSelection();final target=index+delta;if(target<0||target>=pages.length)return;save();setState((){final p=pages.removeAt(index);p.remove('flowContinuation');p.remove('flowJoin');pages.insert(target,p);index=target;resetDocumentAnchor();});changed();}
@@ -1072,7 +1093,7 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
 
   Future<void> paperSettings() async {
     flushFlow();final owner=rawPage;var all=true;
-    await showModalBottomSheet<void>(context:context,showDragHandle:true,builder:(c)=>SafeArea(child:StatefulBuilder(builder:(c,update){
+    await showLunaSheet<void>(context:context,showDragHandle:true,scrollContent:false,builder:(c)=>SafeArea(child:StatefulBuilder(builder:(c,update){
       final targets=all?pages.cast<Map>().where((p)=>p['pdfBackground']==null).toList():<Map>[if(owner['pdfBackground']==null)owner];
       void style(String key,Object value){if(targets.isEmpty)return;setState((){for(final p in targets){p[key]=value;}timeline.record(pages,index);previewCache.clear();});changed(needsFlow:false);refreshEasyPad();update((){});}
       void mode(String value){
@@ -1093,9 +1114,9 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
       ]));
     })));
   }
-  void stylusSettings(){showModalBottomSheet<void>(context:context,builder:(c)=>SafeArea(child:StatefulBuilder(builder:(c,update)=>Column(mainAxisSize:MainAxisSize.min,children:[if(Platform.isWindows)const ListTile(title:Text('Windows pen input'),subtitle:Text('Native pressure samples with shared Flutter live ink. Android front-buffer acceleration is not available on Windows.'))else SwitchListTile(title:const Text('Native Android ink'),subtitle:const Text('Native S Pen rendering for all freehand brushes; shapes and editing tools remain available'),value:widget.vault.preferences['nativeInk']!=false,onChanged:(v){widget.vault.setPreference('nativeInk',v);setState((){});update((){});}),SwitchListTile(title:const Text('Draw with finger'),subtitle:const Text('Off by default; fingers scroll and the stylus draws'),value:fingerDrawingEnabled,onChanged:(v){setState(()=>widget.vault.setPreference('fingerDrawing',v));update((){});}),SwitchListTile(title:const Text('Stylus pressure sensitivity'),subtitle:const Text('Vary pen thickness and pencil shading with pressure'),value:widget.vault.preferences['stylusPressure']!=false,onChanged:(v){widget.vault.setPreference('stylusPressure',v);update((){});}),ListTile(title:const Text('Stroke smoothing'),subtitle:Slider(value:(widget.vault.preferences['strokeSmoothing'] as num? ?? .65).toDouble(),onChanged:(v){widget.vault.setPreference('strokeSmoothing',v);update((){});}))]))));}
+  void stylusSettings(){showLunaSheet<void>(context:context,builder:(c)=>SafeArea(child:StatefulBuilder(builder:(c,update)=>Column(mainAxisSize:MainAxisSize.min,children:[if(Platform.isWindows)const ListTile(title:Text('Windows pen input'),subtitle:Text('Native pressure samples with shared Flutter live ink. Android front-buffer acceleration is not available on Windows.'))else SwitchListTile(title:const Text('Native Android ink'),subtitle:const Text('Native S Pen rendering for all freehand brushes; shapes and editing tools remain available'),value:widget.vault.preferences['nativeInk']!=false,onChanged:(v){widget.vault.setPreference('nativeInk',v);setState((){});update((){});}),SwitchListTile(title:const Text('Draw with finger'),subtitle:const Text('Off by default; fingers scroll and the stylus draws'),value:fingerDrawingEnabled,onChanged:(v){setState(()=>widget.vault.setPreference('fingerDrawing',v));update((){});}),SwitchListTile(title:const Text('Stylus pressure sensitivity'),subtitle:const Text('Vary pen thickness and pencil shading with pressure'),value:widget.vault.preferences['stylusPressure']!=false,onChanged:(v){widget.vault.setPreference('stylusPressure',v);update((){});}),ListTile(title:const Text('Stroke smoothing'),subtitle:Slider(value:(widget.vault.preferences['strokeSmoothing'] as num? ?? .65).toDouble(),onChanged:(v){widget.vault.setPreference('strokeSmoothing',v);update((){});}))]))));}
   /// Opens the movable, resizable document-linked Easy Writing Pad.
-  void openEasyWritingPad(){
+  void openEasyWritingPad(){if(Platform.isWindows)LunaWheelMotion.cancelAll();
     if(padOpen){closeEasyWritingPad();return;}
     if(mode!='ink')return;
     finishStroke();
@@ -1330,7 +1351,16 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
   }
   void selectionDragEdge(Offset at){final area=selectionViewport();if(area==null||!pageScroll.hasClients)return;if(at.dy<area.top+24){pageScroll.moveTo(pageScroll.offset-18/zoom);}else if(at.dy>area.bottom-24){pageScroll.moveTo(pageScroll.offset+18/zoom);}}
   Widget navigationPill()=>Pill(padding:const EdgeInsets.symmetric(horizontal:5,vertical:0),child:Row(mainAxisSize:MainAxisSize.min,children:[compact(Icons.chevron_left,'Previous page',index>0?()=>switchPage(index-1):null),TextButton(onPressed:showPages,child:Text('${index+1} / ${pages.length}')),compact(Icons.chevron_right,'Next page',index+1<pages.length?()=>switchPage(index+1):null),compact(Icons.add,desktopDock?'Add page':'New page',addPage)]));
-  Widget sideNavigation()=>Pill(padding:const EdgeInsets.all(3),child:Column(mainAxisSize:MainAxisSize.min,children:[compact(Icons.keyboard_arrow_up,'Previous page',index>0?()=>switchPage(index-1):null),TextButton(onPressed:showPages,child:Text('${index+1} / ${pages.length}')),compact(Icons.keyboard_arrow_down,'Next page',index+1<pages.length?()=>switchPage(index+1):null),compact(Icons.add,'New page',addPage)]));
+  Widget sideNavigation()=>Pill(padding:const EdgeInsets.symmetric(horizontal:0,vertical:2),child:Material(type:MaterialType.transparency,child:Column(mainAxisSize:MainAxisSize.min,children:[
+    IconButton(tooltip:'Previous page',onPressed:index>0?()=>switchPage(index-1):null,icon:const Icon(Icons.keyboard_arrow_up,size:22),padding:EdgeInsets.zero,constraints:const BoxConstraints.tightFor(width:48,height:48)),
+    Tooltip(message:'Page ${index+1} of ${pages.length}; open page manager',child:Semantics(button:true,label:'Page ${index+1} of ${pages.length}',child:InkWell(onTap:showPages,borderRadius:BorderRadius.circular(16),child:ConstrainedBox(constraints:const BoxConstraints(minWidth:48,minHeight:48,maxWidth:68),child:Padding(padding:const EdgeInsets.symmetric(horizontal:3,vertical:4),child:ExcludeSemantics(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      FittedBox(fit:BoxFit.scaleDown,child:Text('${index+1}',maxLines:1,style:const TextStyle(fontSize:13,fontWeight:FontWeight.w600))),
+      Container(width:18,height:1,margin:const EdgeInsets.symmetric(vertical:3),color:Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha:.6)),
+      FittedBox(fit:BoxFit.scaleDown,child:Text('${pages.length}',maxLines:1,style:const TextStyle(fontSize:12))),
+    ]))))))),
+    IconButton(tooltip:'Next page',onPressed:index+1<pages.length?()=>switchPage(index+1):null,icon:const Icon(Icons.keyboard_arrow_down,size:22),padding:EdgeInsets.zero,constraints:const BoxConstraints.tightFor(width:48,height:48)),
+    IconButton(tooltip:'New page',onPressed:addPage,icon:const Icon(Icons.add,size:22),padding:EdgeInsets.zero,constraints:const BoxConstraints.tightFor(width:48,height:48)),
+  ])));
   @override Widget build(BuildContext context){final dark=Theme.of(context).brightness==Brightness.dark;final paper=dark&&note['paper']==0xffffffff?Colors.black:Color(note['paper'] as int);final layout=LunaLayoutSpec.of(context);final wide=layout.wide;final desktop=desktopDock;final desktopText=desktop&&mode=='text';final workspace=DesktopWorkspaceActions.of(context);final separate=separateEditorHeader;final sidebarWidth=layout.pageSidebarWidth;final safe=MediaQuery.paddingOf(context);final editorWorkspaceColor=dark&&widget.vault.preferences['amoledBlack']==true?const Color(0xff18181b):Theme.of(context).scaffoldBackgroundColor;return Scaffold(backgroundColor:editorWorkspaceColor,body:AnnotatedRegion<SystemUiOverlayStyle>(value:(dark?SystemUiOverlayStyle.light:SystemUiOverlayStyle.dark).copyWith(statusBarColor:Colors.transparent,systemNavigationBarColor:Colors.transparent,systemNavigationBarContrastEnforced:false),child:Stack(key:editorRootKey,children:[
       Positioned.fill(top:separate?safe.top+56:0,child:Row(children:[LunaAnimatedSidebar(open:wide&&pageSidebar,width:sidebarWidth,resizing:!wide,child:Padding(padding:EdgeInsets.only(top:separate?0:safe.top+64),child:SizedBox(width:sidebarWidth,child:pageSidebarVisited?pageList():const SizedBox.shrink()))),Expanded(child:editablePages(paper,dark))])),
       if(!desktop)Positioned(top:separate?safe.top+56:0,left:0,right:0,child:LunaGlassEdge(height:separate?44:150)),
@@ -1421,12 +1451,12 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
       if(continuous&&anchor>0)pageListSliver(true),
       pageListSliver(false),
     ]);
-    return Listener(key:viewportKey,behavior:HitTestBehavior.translucent,onPointerSignal:(event){if(!padOpen&&desktop&&event is PointerScrollEvent){if(HardwareKeyboard.instance.isControlPressed){GestureBinding.instance.pointerSignalResolver.register(event,(_){final at=event.localPosition;updateViewport(zoom*(event.scrollDelta.dy > 0 ? 0.9 : 1.1),at,at);});}else if(mode=='ink'&&!canvasLocked&&!resizing&&pointer==null&&!nativeBusy){GestureBinding.instance.pointerSignalResolver.register(event,(_){SettledTiles.interaction();pageScroll.moveTo(pageScroll.requestedOffset+event.scrollDelta.dy/zoom);horizontalScroll.moveTo(horizontalScroll.requestedOffset+event.scrollDelta.dx/zoom);});}}},onPointerDown:touchDown,onPointerMove:touchMove,onPointerUp:touchEnd,onPointerCancel:touchEnd,onPointerPanZoomStart:desktopPanZoomStart,onPointerPanZoomUpdate:desktopPanZoomUpdate,onPointerPanZoomEnd:desktopPanZoomEnd,
+    return LunaWheelRegion(onWheel:documentWheelAction,blockSmooth:padOpen||canvasLocked||resizing||pinching||pointer!=null||nativeBusy,child:Listener(key:viewportKey,behavior:HitTestBehavior.translucent,onPointerSignal:(event){if(event is PointerScrollEvent){final callback=documentWheelAction(event);if(callback!=null)GestureBinding.instance.pointerSignalResolver.register(event,(_)=>callback());}},onPointerDown:touchDown,onPointerMove:touchMove,onPointerUp:touchEnd,onPointerCancel:touchEnd,onPointerPanZoomStart:desktopPanZoomStart,onPointerPanZoomUpdate:desktopPanZoomUpdate,onPointerPanZoomEnd:desktopPanZoomEnd,
       child:ClipRect(child:FittedBox(fit:BoxFit.fill,alignment:Alignment.topLeft,child:SizedBox(width:logicalWidth,height:logicalHeight,
         child:SingleChildScrollView(controller:horizontalScroll,scrollDirection:Axis.horizontal,physics:padOpen?const NeverScrollableScrollPhysics():physics,child:SizedBox(width:math.max(logicalWidth,w+16),height:logicalHeight,
           child:NotificationListener<ScrollNotification>(onNotification:(n){if(n is ScrollUpdateNotification){SettledTiles.interaction();if(padOpen)followPadScroll();}if(n is ScrollEndNotification&&n.depth==0&&!pinching&&!viewportUpdateScheduled){if(padOpen){followPadScroll();}else{WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&!viewportUpdateScheduled)updateVisiblePage();});}}return false;},child:document),
         )),
-      ))));
+      )))));
     });
   });
 
@@ -1454,7 +1484,7 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
     if(exportingNote||pointer!=null||nativeBusy||padWriting||resizing||pinching)return;
     var allPng=false;
     if(format=='png'){
-      final choice=await showDialog<bool>(context:context,builder:(c)=>SimpleDialog(title:const Text('Export PNG'),children:[SimpleDialogOption(onPressed:()=>Navigator.pop(c,false),child:const Text('Current page')),SimpleDialogOption(onPressed:()=>Navigator.pop(c,true),child:Text('All ${pages.length} pages (ZIP)'))]));
+      final choice=await showDialog<bool>(context:context,builder:(c)=>LunaSimpleDialog(title:const Text('Export PNG'),children:[SimpleDialogOption(onPressed:()=>Navigator.pop(c,false),child:const Text('Current page')),SimpleDialogOption(onPressed:()=>Navigator.pop(c,true),child:Text('All ${pages.length} pages (ZIP)'))]));
       if(choice==null||!mounted)return;allPng=choice;
     }
     exportingNote=true;
@@ -1466,7 +1496,7 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
       final chosen=format=='png'&&!allPng?[index]:List<int>.generate(pages.length,(i)=>i);
       final render=ValueNotifier<({int number,Json data,Map<String,ImageProvider> images,ImageProvider? pdf})?>(null);
       final progress=ValueNotifier<String>('Preparing export…');final boundary=GlobalKey();bool cancelled=false;final pdf=pw.Document();Uint8List? png;final pngFiles=<String,Uint8List>{};int pngBytes=0;
-      final route=DialogRoute<void>(context:context,barrierDismissible:false,builder:(ctx)=>PopScope(canPop:false,child:AlertDialog(title:const Text('Exporting notebook'),content:SizedBox(width:math.min(math.max(100.0,MediaQuery.sizeOf(ctx).width-80),560.0),height:360,child:Column(children:[ValueListenableBuilder<String>(valueListenable:progress,builder:(_,label,__)=>Text(label)),const LinearProgressIndicator(),Expanded(child:ValueListenableBuilder(valueListenable:render,builder:(_,frame,__)=>frame==null?const SizedBox.shrink():FittedBox(fit:BoxFit.contain,alignment:Alignment.topCenter,child:RepaintBoundary(key:boundary,child:SizedBox(width:(frame.data['paperWidth'] as num? ?? defaultDocumentPaperWidth).toDouble(),height:(frame.data['height'] as num).toDouble(),child:ReadPage(key:ValueKey(frame.number),data:frame.data,paper:paperFor(frame.data,false),dark:false,pattern:paperPattern(frame.data),exportImages:frame.images,exportPdf:frame.pdf))))))])),actions:[TextButton(onPressed:(){cancelled=true;progress.value='Cancelling…';},child:const Text('Cancel'))])));
+      final route=DialogRoute<void>(context:context,barrierDismissible:false,builder:(ctx)=>PopScope(canPop:false,child:LunaAlertDialog(title:const Text('Exporting notebook'),content:SizedBox(width:math.min(math.max(100.0,MediaQuery.sizeOf(ctx).width-80),560.0),height:360,child:Column(children:[ValueListenableBuilder<String>(valueListenable:progress,builder:(_,label,__)=>Text(label)),const LinearProgressIndicator(),Expanded(child:ValueListenableBuilder(valueListenable:render,builder:(_,frame,__)=>frame==null?const SizedBox.shrink():FittedBox(fit:BoxFit.contain,alignment:Alignment.topCenter,child:RepaintBoundary(key:boundary,child:SizedBox(width:(frame.data['paperWidth'] as num? ?? defaultDocumentPaperWidth).toDouble(),height:(frame.data['height'] as num).toDouble(),child:ReadPage(key:ValueKey(frame.number),data:frame.data,paper:paperFor(frame.data,false),dark:false,pattern:paperPattern(frame.data),exportImages:frame.images,exportPdf:frame.pdf))))))])),actions:[TextButton(onPressed:(){cancelled=true;progress.value='Cancelling…';},child:const Text('Cancel'))])));
       unawaited(Navigator.of(context,rootNavigator:true).push(route));
       Future<void> preload(ImageProvider provider)async{Object? failure;await precacheImage(provider,context,onError:(e,_)=>failure=e).timeout(const Duration(seconds:45));if(failure!=null)throw StateError('Could not decode attachment: $failure');}
       try{
@@ -1630,7 +1660,7 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
                 Text('Page ${i+1}',style:TextStyle(fontWeight:active?FontWeight.w700:FontWeight.w500)),
                 if(active)Text('Current',style:TextStyle(fontSize:12,color:Theme.of(ctx).colorScheme.primary)),
               ])),
-              PopupMenuButton<String>(tooltip:'Page actions',icon:const Icon(Icons.more_vert,size:20),
+              LunaMenuButton<String>(tooltip:'Page actions',icon:const Icon(Icons.more_vert,size:20),
                 onSelected:(action)=>applyPageAction(i,action),itemBuilder:(_)=>[
                   const PopupMenuItem(value:'open',child:Text('Open page')),
                   const PopupMenuItem(value:'duplicate',child:Text('Duplicate page')),
@@ -1648,7 +1678,7 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
   });
   void showPages(){clearDocumentSelection();showDialog<void>(context:context,barrierColor:Colors.black.withValues(alpha:.65),builder:(ctx){
     final size=MediaQuery.sizeOf(ctx),tablet=size.width>=720;
-    return Dialog(alignment:tablet?Alignment.centerRight:Alignment.center,
+    return LunaDialog(alignment:tablet?Alignment.centerRight:Alignment.center,
       insetPadding:EdgeInsets.symmetric(horizontal:tablet?16:8,vertical:12),
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),
       child:SafeArea(child:SizedBox(
@@ -1745,7 +1775,7 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
     rememberElementEdit(rawPage,item,before);elementRefresh.value++;changed();if(!locked)chooseElement(null);
   }
   void offerAttachmentUnlock(Map item){if(!isAttachmentLocked(item))return;
-    showModalBottomSheet<void>(context:context,builder:(ctx)=>SafeArea(child:ListTile(leading:const Icon(Icons.lock_open_outlined),title:const Text('Unlock object'),onTap:(){Navigator.pop(ctx);chooseElement(item['id'] as String);toggleAttachmentLock();})));
+    showLunaSheet<void>(context:context,builder:(ctx)=>SafeArea(child:ListTile(leading:const Icon(Icons.lock_open_outlined),title:const Text('Unlock object'),onTap:(){Navigator.pop(ctx);chooseElement(item['id'] as String);toggleAttachmentLock();})));
   }
   Widget floatingAttachmentPaste()=>Pill(radius:22,child:Row(mainAxisSize:MainAxisSize.min,children:[
     TextButton.icon(onPressed:copiedInk!=null?pasteInkSelection:pasteAttachment,icon:const Icon(Icons.content_paste_outlined,size:19),label:const Text('Paste')),
@@ -1923,7 +1953,7 @@ class InkPainter extends CustomPainter {
   InkPainter(this.strokes,{required this.dark,this.scale=1,this.dpr=1,Listenable? repaint}):generation=_generation,super(repaint:repaint);
   final List strokes;final bool dark;final int generation;final double scale,dpr;
   static int _generation=0;
-  static void invalidate(List strokes){_generation++;HighlighterInkPainter.clearPaths();for(final s in strokes){for(var tier=0;tier<4;tier++){_removePicture((s as Object,tier))?.picture.dispose();}_bounds.remove(s);if(s is Map)_preparedDigests[s]=null;}}
+  static void invalidate(List strokes){explicitInvalidations+=strokes.length;_generation++;HighlighterInkPainter.clearPaths();for(final s in strokes){for(var tier=0;tier<4;tier++){_removePicture((s as Object,tier))?.picture.dispose();}_bounds.remove(s);if(s is Map)_preparedDigests[s]=null;}}
   static final _cache=<(Object,int),_InkPicture>{};
   // Charge recorded geometry, not the original point array once per tier.
   // Prefer dropping redundant, coarser variants to losing the only picture
@@ -1990,6 +2020,9 @@ class InkPainter extends CustomPainter {
     }
     while(_bounds.length>8192){_bounds.remove(_bounds.keys.first);}
   }
+  static int identityMisses=0,tierMisses=0,variantMisses=0,explicitInvalidations=0;
+  static String get cacheMissReport=>'Stroke picture misses: new identity $identityMisses · tier $tierMisses · width/theme/DPR $variantMisses · invalidations $explicitInvalidations';
+  static void resetMissMetrics(){identityMisses=tierMisses=variantMisses=explicitInvalidations=0;}
   static void clearCache(){HighlighterInkPainter.clearPaths();for(final entry in _cache.values){entry.picture.dispose();}_cache.clear();_redundant.clear();_sourceCharges.clear();_cachedSamples=_cachedSourceSamples=0;_bounds.clear();_preparedDigests=Expando<String>('prepared ink digest');}
   // Bounds are stored in normalized-x/page-y coordinates and calculated once
   // per immutable stroke. At high zoom, preserve full vector detail but avoid
@@ -2025,6 +2058,7 @@ class InkPainter extends CustomPainter {
       final tier=stroke['tool']=='pencil'?0:RenderLod.tier(scale);
       var cacheKey=(stroke as Object,tier);
       var cached=_cache[cacheKey];
+      final variantMismatch=cached!=null&&!cached.matches(size.width,dark,dpr);
       if(cached!=null&&!cached.matches(size.width,dark,dpr)){
         _removePicture(cacheKey)!.picture.dispose();cached=null;
       }
@@ -2039,6 +2073,7 @@ class InkPainter extends CustomPainter {
         }
       }
       if(cached==null){
+        if(variantMismatch){variantMisses++;}else if(_sourceCharges.containsKey(stroke)){tierMisses++;}else{identityMisses++;}
         SettledTiles.strokeRecordings++;final recorder=ui.PictureRecorder();
         final bounds=Rect.fromLTRB(b.left*size.width,b.top,b.right*size.width,b.bottom).inflate(pad);
         final retained=paintRetainedStroke(Canvas(recorder,bounds),stroke,dark,size.width,tier:tier,dpr:dpr,countLod:true);

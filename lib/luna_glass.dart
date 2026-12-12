@@ -155,3 +155,68 @@ class LunaSettingSwitch extends StatelessWidget {
     return Semantics(toggled:value,enabled:onChanged!=null,child:ListTile(dense:dense,title:title,subtitle:subtitle,enabled:onChanged!=null,onTap:onChanged==null?null:()=>onChanged!(!value),trailing:ExcludeSemantics(child:ExcludeFocus(child:IgnorePointer(child:Switch(value:value,onChanged:onChanged))))));
   }
 }
+
+/// One clipped material for app-owned modal surfaces. A transparent native
+/// Material inside the pill contains ink effects and preserves keyboard focus.
+class LunaModalSurface extends StatelessWidget {
+  const LunaModalSurface({super.key,required this.child,this.padding=const EdgeInsets.symmetric(horizontal:4,vertical:2)});
+  final Widget child;final EdgeInsetsGeometry padding;
+  @override Widget build(BuildContext context){
+    final theme=Theme.of(context),g=GlassSettings.of(context);
+    final amoled=theme.brightness==Brightness.dark&&theme.scaffoldBackgroundColor==Colors.black;
+    return Pill(radius:24,padding:padding,settings:amoled?g.copyWith(blur:0,opacity:1,liquid:false):g,
+      tint:amoled?Colors.black:null,child:Material(type:MaterialType.transparency,child:child));
+  }
+}
+
+/// Retain the native modal route's barrier, focus, drag, and safe-area
+/// semantics. The route itself must not paint an opaque sheet background.
+Future<T?> showLunaSheet<T>({required BuildContext context,required WidgetBuilder builder,bool showDragHandle=false,bool scrollContent=true}){
+  final reduced=GlassSettings.of(context).reduceMotion||MediaQuery.of(context).disableAnimations;
+  return showModalBottomSheet<T>(context:context,backgroundColor:Colors.transparent,elevation:0,
+    showDragHandle:false,isScrollControlled:true,useSafeArea:true,
+    sheetAnimationStyle:reduced?AnimationStyle.noAnimation:null,
+    builder:(ctx){final media=MediaQuery.of(ctx);return Padding(
+      padding:EdgeInsets.fromLTRB(12,12,12,media.viewInsets.bottom+8),
+      child:SafeArea(top:false,child:Align(alignment:Alignment.bottomCenter,heightFactor:1,
+        child:ConstrainedBox(constraints:BoxConstraints(maxWidth:640,maxHeight:(media.size.height-media.viewInsets.bottom-media.padding.vertical-40).clamp(0.0,media.size.height).toDouble()),
+          child:LunaModalSurface(padding:const EdgeInsets.all(8),child:Column(mainAxisSize:MainAxisSize.min,children:[
+            if(showDragHandle)Container(width:32,height:4,margin:const EdgeInsets.only(top:4,bottom:8),decoration:BoxDecoration(color:Theme.of(ctx).colorScheme.onSurfaceVariant.withValues(alpha:.55),borderRadius:BorderRadius.circular(2))),
+            Flexible(child:scrollContent?SingleChildScrollView(child:builder(ctx)):builder(ctx)),
+          ]))))));});
+}
+
+/// Dialog placement, keyboard insets and dismissal remain owned by Flutter.
+/// Only the dialog's visible surface is replaced by the shared glass material.
+class LunaDialog extends StatelessWidget {
+  const LunaDialog({super.key,required this.child,this.alignment,this.insetPadding,this.shape});
+  final Widget child;final AlignmentGeometry? alignment;final EdgeInsets? insetPadding;final ShapeBorder? shape;
+  @override Widget build(BuildContext context)=>Dialog(alignment:alignment,insetPadding:insetPadding,
+    shape:shape,backgroundColor:Colors.transparent,surfaceTintColor:Colors.transparent,elevation:0,
+    child:LunaModalSurface(padding:EdgeInsets.zero,child:child));
+}
+
+/// The transparent Dialog retains route semantics; the interior remains a
+/// scrollable title/content/action layout with native buttons and text fields.
+class LunaAlertDialog extends StatelessWidget {
+  const LunaAlertDialog({super.key,this.title,this.content,this.actions=const []});
+  final Widget? title,content;final List<Widget> actions;
+  @override Widget build(BuildContext context){
+    final theme=Theme.of(context);
+    return LunaDialog(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:560),child:
+      Padding(padding:const EdgeInsets.fromLTRB(24,24,24,16),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        if(title!=null)DefaultTextStyle(style:theme.textTheme.headlineSmall!,child:Semantics(header:true,child:title!)),
+        if(content!=null)...[if(title!=null)const SizedBox(height:16),Flexible(child:SingleChildScrollView(child:DefaultTextStyle(style:theme.textTheme.bodyMedium!,child:content!)))],
+        if(actions.isNotEmpty)...[const SizedBox(height:20),OverflowBar(alignment:MainAxisAlignment.end,spacing:8,overflowSpacing:6,children:actions)],
+      ]))));
+  }
+}
+
+class LunaSimpleDialog extends StatelessWidget {
+  const LunaSimpleDialog({super.key,this.title,this.children=const []});
+  final Widget? title;final List<Widget> children;
+  @override Widget build(BuildContext context)=>LunaDialog(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:480),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    if(title!=null)Padding(padding:const EdgeInsets.fromLTRB(24,24,24,12),child:DefaultTextStyle(style:Theme.of(context).textTheme.headlineSmall!,child:Semantics(header:true,child:title!))),
+    Flexible(child:SingleChildScrollView(padding:const EdgeInsets.only(bottom:16),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:children))),
+  ])));
+}

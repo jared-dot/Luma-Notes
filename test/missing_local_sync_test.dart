@@ -57,7 +57,7 @@ void main() {
       try {
         v.bind(config.account);
         // Reproduce an upload acknowledgement arriving after a new local note was discarded.
-        v.save(note);
+        v.beginDraft(note);
         v.removeEmpty(id);
         v.markUploaded(id, base, etag: '"old"');
         expect(v.records[id], isNull);

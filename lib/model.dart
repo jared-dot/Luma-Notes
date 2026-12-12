@@ -106,9 +106,13 @@ Json prepareEditorRecord(Json args){
 }
 /// Run full comparison, validation and the durable staging preparation off
 /// the UI isolate. Preserve the hydrated snapshot for the live library.
+bool sameDocumentContent(Json a,Json b){
+  Json content(Json r)=>{...r}..remove('rev')..remove('modified')..remove('lastPage')..remove('continuous');
+  return jsonValuesEqual(content(a),content(b));
+}
 Json? prepareEditorSnapshot(Json args){
   final c=args['record'] as Json, previous=args['previous'] as Json?;
-  if(previous!=null){final a={...c}..remove('rev')..remove('modified')..remove('lastPage')..remove('continuous');final b={...previous}..remove('rev')..remove('modified')..remove('lastPage')..remove('continuous');if(jsonValuesEqual(a,b))return null;}
+  if(previous!=null&&args['force']!=true&&sameDocumentContent(c,previous))return null;
   c['rev']=args['rev'];c['modified']=args['modified'];validateRecord(c,c['id'] as String);
   final result=prepareEditorRecord({...args,'record':copyJson(c)});
   return {'record':c,'hashes':result['hashes']};
@@ -123,6 +127,65 @@ class Vault extends ChangeNotifier {
   final File file;
   final Map<String, Json> records = {};final Map<String,String> unreadableRecords={};
   final Map<String, String> base = {};
+  // Initial durable revision is the recovery marker. Never store draft flags
+  // in portable records. A different durable revision proves promotion.
+  final _draftRevisions=<String,String>{};
+  final _draftTouched=<String>{};
+  bool isDraft(String id)=>_draftRevisions.containsKey(id);
+  bool syncEligible(String id){if(isDraft(id))return false;final parent=records[id]?['parentBoard'];if(parent is! String)return true;final seen=<String>{id};String? current=parent;while(current!=null&&seen.add(current)){if(isDraft(current))return false;final ancestor=records[current]?['parentBoard'];current=ancestor is String?ancestor:null;}return true;}
+  void beginDraft(Json record){
+    final c=copyJson(record),id=c['id'] as String;
+    if(records.containsKey(id)||base.containsKey(id)||tags.containsKey(id)||unreadableRecords.containsKey(id)||!['note','board'].contains(c['kind']))throw StateError('Cannot start draft for existing record');
+    validateRecord(c,id);records[id]=c;_draftRevisions[id]=c['rev'] as String;
+    _persist();
+  }
+  void observeDraftEdit(Json candidate){
+    final id=candidate['id'] as String;
+    final previous=records[id];
+    if(!isDraft(id)||_draftTouched.contains(id)||previous==null||sameDocumentContent(candidate,previous))return;
+    protectDraft(id);
+  }
+  void protectDraft(String id){
+    if(!isDraft(id)||!_draftTouched.add(id))return;
+    // One small index write on first edit protects a draft even if the user
+    // undoes it or the subsequent autosave fails. Do not hide disk errors by
+    // removing the draft; retain the in-memory protection on failure.
+    try{_writeLibraryIndex();}on FileSystemException{/* save path will retry */}
+  }
+  void _promoteSavedDraft(String id){
+    if(!isDraft(id)||records[id]?['rev']==_draftRevisions[id])return;
+    _draftRevisions.remove(id);_draftTouched.remove(id);
+    // The durable record revision already proves promotion after a crash.
+    // The next ordinary index write drops the obsolete ledger entry.
+  }
+  void _restoreDraftLedger(Map data){
+    final saved=data['draftRevisions'];final touched=data['draftTouched'];
+    if(saved is Map){for(final e in saved.entries){final id=e.key,rev=e.value;
+      if(id is String&&rev is String&&validId(id)&&validId(rev)&&records[id]?['rev']==rev&&!base.containsKey(id)&&!tags.containsKey(id)&&!unreadableRecords.containsKey(id))_draftRevisions[id]=rev;
+    }}
+    if(touched is List)_draftTouched.addAll(touched.whereType<String>().where(isDraft));
+  }
+  bool finalizeDraft(String id){
+    if(!isDraft(id)||_draftTouched.contains(id)||activeId==id||base.containsKey(id)||tags.containsKey(id)||unreadableRecords.containsKey(id))return false;
+    final r=records[id];if(r==null||r['rev']!=_draftRevisions[id])return false;
+    // Preserve any draft with a relationship or unexpected content. No shared
+    // content-addressed blob/page sweep on close; storage maintenance owns it.
+    if(r['kind']=='note'&&(!isEmptyUntitledNote(r)||(r['pages'] as List).length!=1))return false;
+    if(r['kind']=='board'&&((r['cards'] as List).isNotEmpty||(r['title'] as String).isNotEmpty||r['boardFolder']==true))return false;
+    if(mediaSlots(r).isNotEmpty||records.values.any((p)=>p['id']!=id&&(p['parentBoard']==id||(p['cards'] as List? ?? const []).any((c)=>c is Map&&c['target']==id))))return false;
+    final rev=_draftRevisions.remove(id)!;records.remove(id);
+    final oldOpened=opened.remove(id),oldPage=lastPages.remove(id),oldZoom=zooms.remove(id);
+    final oldPrefs=<String,dynamic>{};
+    for(final key in ['open-count-$id','pin-$id','continuous-$id','boardView-$id']){if(preferences.containsKey(key))oldPrefs[key]=preferences.remove(key);}
+    final wasSplit=splitNotes.remove(id);
+    try{_persist();return true;}catch(_){
+      records[id]=r;_draftRevisions[id]=rev;if(oldOpened!=null)opened[id]=oldOpened;if(oldPage!=null)lastPages[id]=oldPage;if(oldZoom!=null)zooms[id]=oldZoom;preferences.addAll(oldPrefs);if(wasSplit)splitNotes.add(id);
+      // If the index write succeeded but file removal failed, restore the
+      // original manifest/index as far as possible; never synthesize deletion.
+      try{_persist();}catch(_){}rethrow;
+    }
+  }
+
   String account = '';
   String? activeId;bool inkInProgress=false;DateTime lastEdit=DateTime.now();
   bool dark = false;
@@ -134,7 +197,7 @@ class Vault extends ChangeNotifier {
   bool _disposed=false;
   void rememberView(String id,int page,double zoom,{bool immediate=false}){if(_disposed)return;lastPages[id]=page;zooms[id]=zoom;_viewTimer?.cancel();if(immediate){_persist();return;}_viewTimer=Timer(const Duration(milliseconds:600),flushViewWhenIdle);}
   void flushViewWhenIdle(){_viewTimer=null;if(_disposed)return;if(inkInProgress){_viewTimer=Timer(const Duration(milliseconds:600),flushViewWhenIdle);return;} _persist();}
-  void setPreference(String key,dynamic value){preferences[key]=value;libraryEpoch++;_persist();}
+  void setPreference(String key,dynamic value){if(jsonValuesEqual(preferences[key],value))return;preferences[key]=value;if(!key.startsWith('boardView-')&&!key.startsWith('continuous-')&&key!='desktopLayout')libraryEpoch++;_persist();}
   // Transport hints do not affect UI sorting and can safely be lost on process death.
   void setInternalPreference(String key,dynamic value){preferences[key]=value;}
   int openCount(Json r)=>(preferences['open-count-${r['id']}'] as num? ?? 0).toInt();
@@ -155,12 +218,12 @@ class Vault extends ChangeNotifier {
   void clearHydrationCache(){_hydratedBlobs.clear();_hydratedBytes=0;_blobHashes.clear();}
   /// Read and validate disk records on a worker, with no concurrent writes at
   /// startup. The cloud schema is unchanged; both local manifest versions are supported.
-  Future<void> loadAsync()async{final snapshot=await compute(readVaultSnapshot,file.path);records.addAll((snapshot['records'] as Map).cast<String,Json>());unreadableRecords.addAll((snapshot['unreadable'] as Map).cast<String,String>());written.addAll((snapshot['written'] as Map).cast<String,String>());splitNotes.addAll((snapshot['splitNotes'] as List).cast<String>());base.addAll((snapshot['base'] as Map).cast<String,String>());tags.addAll((snapshot['tags'] as Map).cast<String,String>());opened.addAll((snapshot['opened'] as Map).cast<String,String>());lastPages.addAll((snapshot['lastPages'] as Map).cast<String,int>());zooms.addAll((snapshot['zooms'] as Map).cast<String,double>());preferences.addAll((snapshot['preferences'] as Map).cast<String,dynamic>());account=snapshot['account'] as String;dark=snapshot['dark'] as bool;accent=snapshot['accent'] as int;blur=snapshot['blur'] as double;opacity=snapshot['opacity'] as double;autoSync=snapshot['autoSync'] as bool;afterEdit=snapshot['afterEdit'] as bool;interval=snapshot['interval'] as int;
+  Future<void> loadAsync()async{final snapshot=await compute(readVaultSnapshot,file.path);records.addAll((snapshot['records'] as Map).cast<String,Json>());unreadableRecords.addAll((snapshot['unreadable'] as Map).cast<String,String>());written.addAll((snapshot['written'] as Map).cast<String,String>());splitNotes.addAll((snapshot['splitNotes'] as List).cast<String>());base.addAll((snapshot['base'] as Map).cast<String,String>());tags.addAll((snapshot['tags'] as Map).cast<String,String>());opened.addAll((snapshot['opened'] as Map).cast<String,String>());lastPages.addAll((snapshot['lastPages'] as Map).cast<String,int>());zooms.addAll((snapshot['zooms'] as Map).cast<String,double>());preferences.addAll((snapshot['preferences'] as Map).cast<String,dynamic>());account=snapshot['account'] as String;dark=snapshot['dark'] as bool;accent=snapshot['accent'] as int;blur=snapshot['blur'] as double;opacity=snapshot['opacity'] as double;autoSync=snapshot['autoSync'] as bool;afterEdit=snapshot['afterEdit'] as bool;interval=snapshot['interval'] as int;_restoreDraftLedger(snapshot);
     final hints=snapshot['hints'] as List;for(final pair in hints){_blobHashes[pair[0] as String]=pair[1] as String;}}
 
   int get storageBytes{var total=0;for(final dir in [recordDir,blobDir,pageDir]){if(dir.existsSync()){for(final f in dir.listSync()){if(f is File)total+=f.lengthSync();}}}return total;}
   // Backup files include all content but no login credentials, account binding or cached cloud revision.
-  String exportBackup(){if(unreadableRecords.isNotEmpty)throw StateError('Resolve unreadable records before exporting a complete backup');return jsonEncode({'version':1,'records':records.values.where((r)=>r['deleted']!=true).toList()});}
+  String exportBackup(){if(unreadableRecords.isNotEmpty)throw StateError('Resolve unreadable records before exporting a complete backup');return jsonEncode({'version':1,'records':records.values.where((r)=>r['deleted']!=true&&(!isDraft(r['id'] as String)||_draftTouched.contains(r['id']))).toList()});}
   int importBackup(String data){final parsed=jsonDecode(data) as Map;if(parsed['version']!=1||parsed['records'] is! List)throw const FormatException('Unsupported backup');final incoming=<Json>[];for(final value in parsed['records'] as List){final r=Map<String,dynamic>.from(value as Map);validateRecord(r,r['id'] as String);if(r['deleted']!=true)incoming.add(r);}final ids={for(final r in incoming)r['id'] as String:newId()};for(final r in incoming){r['id']=ids[r['id']];if(r['folder'] is String)r['folder']=ids[r['folder']]??'';if(r['parentBoard'] is String)r['parentBoard']=ids[r['parentBoard']];for(final c in (r['cards'] as List? ?? [])){if(c['target'] is String)c['target']=ids[c['target']];}save(r);}return incoming.length;}
   int cleanupLocalBlobs(){if(unreadableRecords.isNotEmpty||activeId!=null)return 0;final referenced=<String>{};for(final r in records.values){for(final e in mediaSlots(r)){final v=e.key[e.value];if(v is String)referenced.add(sha256.convert(base64Decode(v)).toString());else if(v is Map&&v['blob'] is String)referenced.add(v['blob'] as String);}}var removed=0;if(blobDir.existsSync()){for(final f in blobDir.listSync()){if(f is File){final name=f.uri.pathSegments.last;if(validHash(name)&&!referenced.contains(name)){f.deleteSync();removed++;}}}}return removed;}
 
@@ -170,7 +233,7 @@ class Vault extends ChangeNotifier {
   void updateAppearance({int? color,double? sigma,double? alpha}){accent=color??accent;blur=sigma??blur;opacity=alpha??opacity;_persist();}
   void updateSync({bool? automatic,bool? editing,int? seconds}){autoSync=automatic??autoSync;afterEdit=editing??afterEdit;interval=seconds??interval;_persist();}
   void cacheTag(String id,String? tag){if(tag==null){tags.remove(id);}else{tags[id]=tag;}_persist();}
-  void removeEmpty(String id){if(base[id]!=null)return;records.remove(id);opened.remove(id);libraryEpoch++;_persist();}
+  void removeEmpty(String id){finalizeDraft(id);}
   void load() {
     for(final dir in [recordDir,blobDir,pageDir]){if(dir.existsSync()){for(final f in dir.listSync()){if(f is File&&f.path.endsWith('.pending')){try{f.deleteSync();}catch(_){}}}}}
     if (!file.existsSync()) return;
@@ -186,11 +249,11 @@ class Vault extends ChangeNotifier {
     opened.addAll(Map<String,String>.from(data['opened'] as Map? ?? {}));
     lastPages.addAll(Map<String,int>.from(data['lastPages'] as Map? ?? {}));zooms.addAll((data['zooms'] as Map? ?? {}).map((k,v)=>MapEntry(k as String,(v as num).toDouble())));preferences.addAll(Map<String,dynamic>.from(data['preferences'] as Map? ?? {}));
     account=data['account'] as String? ?? '';dark=data['dark']==true;
-    accent=data['accent'] as int? ?? accent;blur=(data['blur'] as num? ?? blur).toDouble();opacity=(data['opacity'] as num? ?? opacity).toDouble();autoSync=data['autoSync']!=false;afterEdit=data['afterEdit']!=false;interval=data['interval'] as int? ?? 60;
+    accent=data['accent'] as int? ?? accent;blur=(data['blur'] as num? ?? blur).toDouble();opacity=(data['opacity'] as num? ?? opacity).toDouble();autoSync=data['autoSync']!=false;afterEdit=data['afterEdit']!=false;interval=data['interval'] as int? ?? 60;_restoreDraftLedger(data);
     if(old is Map){final backup=File('${file.path}.pre-1.0.2');if(!backup.existsSync())atomic(backup,file.readAsStringSync());_persist();}
   }
   bool _notifyQueued=false;
-  void _writeLibraryIndex(){atomic(file,jsonEncode({'ids':{...records.keys,...unreadableRecords.keys}.toList(),'base':base,'tags':tags,'opened':opened,'lastPages':lastPages,'zooms':zooms,'preferences':preferences,'account':account,'dark':dark,'accent':accent,'blur':blur,'opacity':opacity,'autoSync':autoSync,'afterEdit':afterEdit,'interval':interval}));}
+  void _writeLibraryIndex(){atomic(file,jsonEncode({'ids':{...records.keys,...unreadableRecords.keys}.toList(),'draftRevisions':_draftRevisions,'draftTouched':_draftTouched.toList(),'base':base,'tags':tags,'opened':opened,'lastPages':lastPages,'zooms':zooms,'preferences':preferences,'account':account,'dark':dark,'accent':accent,'blur':blur,'opacity':opacity,'autoSync':autoSync,'afterEdit':afterEdit,'interval':interval}));}
   void _queueLibraryNotification(){
     if(_disposed||_notifyQueued)return;
     _notifyQueued=true;
@@ -221,14 +284,14 @@ class Vault extends ChangeNotifier {
   }
   void save(Json r) {
     if(unreadableRecords.containsKey(r['id']))throw StateError('Unreadable record is protected');final c = copyJson(r); final previous=records[c['id']];
-    if(previous!=null){final a={...c}..remove('rev')..remove('modified')..remove('lastPage')..remove('continuous');final b={...previous}..remove('rev')..remove('modified')..remove('lastPage')..remove('continuous');if(jsonValuesEqual(a,b))return;}
+    final id=c['id'] as String;observeDraftEdit(c);if(previous!=null&&sameDocumentContent(c,previous)&&!_draftTouched.contains(id))return;
     lastEdit=DateTime.now();c['rev'] = newId(); c['modified'] = now();
-    validateRecord(c, c['id'] as String); records[c['id'] as String] = c; _persist();
+    validateRecord(c, c['id'] as String); records[id] = c; _persist();_promoteSavedDraft(id);
   }
   Future<PreparedEditorSave?> prepareSave(Json r)async{
-    final id=r['id'] as String;if(unreadableRecords.containsKey(id))throw StateError('Unreadable record is protected');final previous=records[id];final expected=previous?['rev'] as String?;final rev=newId();
+    final id=r['id'] as String;if(unreadableRecords.containsKey(id))throw StateError('Unreadable record is protected');final previous=records[id];observeDraftEdit(r);final expected=previous?['rev'] as String?;final rev=newId();
     final staging=File('${recordDir.path}/$id.$rev.pending');final hints=[for(final slot in mediaSlots(r))if(slot.key[slot.value] is String)_blobHashes[slot.key[slot.value]]];
-    final result=await compute(prepareEditorSnapshot,{'record':r,'previous':previous,'rev':rev,'modified':now(),'blobs':blobDir.path,'pages':pageDir.path,'target':staging.path,'hints':hints});
+    final result=await compute(prepareEditorSnapshot,{'record':r,'previous':previous,'force':_draftTouched.contains(id),'rev':rev,'modified':now(),'blobs':blobDir.path,'pages':pageDir.path,'target':staging.path,'hints':hints});
     if(result==null)return null;
     return PreparedEditorSave(result['record'] as Json,expected,staging,(result['hashes'] as List).cast<String>());
   }
@@ -252,7 +315,7 @@ class Vault extends ChangeNotifier {
     }else{prepared.staging.renameSync(target.path);}
     var i=0;for(final slot in mediaSlots(c)){final value=slot.key[slot.value];if(value is String)_blobHashes[value]=prepared.hashes[i++];}while(_blobHashes.length>256){_blobHashes.remove(_blobHashes.keys.first);}
     records[id]=c;libraryEpoch++;if(c['kind']=='note'&&c['deleted']!=true)splitNotes.add(id);written[id]=c['rev'] as String;lastEdit=DateTime.now();
-    if(protectIndex){_viewTimer?.cancel();_viewTimer=null;_queueLibraryNotification();}else{_persist();}return true;
+    if(protectIndex){_viewTimer?.cancel();_viewTimer=null;_queueLibraryNotification();}else{_persist();}_promoteSavedDraft(id);return true;
   }
   void acceptRemote(String id, Json? r, {String? etag}) {if(unreadableRecords.containsKey(id))throw StateError('Unreadable record is protected');libraryEpoch++;
     if (r == null) { records.remove(id); base.remove(id); tags.remove(id); }
@@ -277,10 +340,10 @@ class Vault extends ChangeNotifier {
     if(r['kind']=='board'){for(final p in records.values.toList()){if(p['kind']!='board'||p['deleted']==true||p['id']==id)continue;final copy=copyJson(p);final cards=copy['cards'] as List;final removed=cards.where((c)=>c['target']==id).map((c)=>c['id']).toSet();if(removed.isEmpty)continue;cards.removeWhere((c)=>removed.contains(c['id']));(copy['edges'] as List?)?.removeWhere((e)=>(e as List).any(removed.contains));save(copy);}}
     save({'schema':1,'id':id,'rev':newId(),'kind':r['kind'],'title':r['title'],'modified':now(),'deleted':true});
   }
-  bool dirty(String id) => records[id]?['rev'] != base[id];
+  bool dirty(String id) => syncEligible(id)&&records[id]?['rev'] != base[id];
 }
 
-Json readVaultSnapshot(String path){final v=Vault(File(path));v.load();return {'records':v.records,'unreadable':v.unreadableRecords,'written':v.written,'splitNotes':v.splitNotes.toList(),'base':v.base,'tags':v.tags,'opened':v.opened,'lastPages':v.lastPages,'zooms':v.zooms,'preferences':v.preferences,'account':v.account,'dark':v.dark,'accent':v.accent,'blur':v.blur,'opacity':v.opacity,'autoSync':v.autoSync,'afterEdit':v.afterEdit,'interval':v.interval,'hints':[for(final entry in v._blobHashes.entries)[entry.key,entry.value]]};}
+Json readVaultSnapshot(String path){final v=Vault(File(path));v.load();return {'records':v.records,'unreadable':v.unreadableRecords,'written':v.written,'splitNotes':v.splitNotes.toList(),'draftRevisions':v._draftRevisions,'draftTouched':v._draftTouched.toList(),'base':v.base,'tags':v.tags,'opened':v.opened,'lastPages':v.lastPages,'zooms':v.zooms,'preferences':v.preferences,'account':v.account,'dark':v.dark,'accent':v.accent,'blur':v.blur,'opacity':v.opacity,'autoSync':v.autoSync,'afterEdit':v.afterEdit,'interval':v.interval,'hints':[for(final entry in v._blobHashes.entries)[entry.key,entry.value]]};}
 
 enum SyncAction { none, upload, download, conflict }
 SyncAction decide(String? local, String? remote, String? base) {

@@ -1,3 +1,4 @@
+import 'luna_glass.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -12,7 +13,7 @@ Future<Uint8List?> cropPhoto(BuildContext context,Uint8List bytes) async {
   try{
     if(!context.mounted)return null;
     var x=const RangeValues(0,1),y=const RangeValues(0,1);
-    final crop=await showDialog<Rect>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,update)=>AlertDialog(
+    final crop=await showDialog<Rect>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,update)=>LunaAlertDialog(
       title:const Text('Crop photo'),content:SizedBox(width:440,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         AspectRatio(aspectRatio:(image.width/image.height).clamp(.6,2.0).toDouble(),child:CustomPaint(painter:_CropPreview(image,Rect.fromLTRB(x.start,y.start,x.end,y.end)))),
         const Text('Left / right'),RangeSlider(values:x,onChanged:(v){if(v.end-v.start>=.05)update(()=>x=v);}),

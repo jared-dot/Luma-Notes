@@ -1,3 +1,4 @@
+import 'luna_glass.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'model.dart';
@@ -129,7 +130,7 @@ Future<({CoverStyle style,int color,bool custom})?> showStationerySettings(Build
   var style=coverStyleOf(record), color=stationeryColor(record,accent).toARGB32();
   var custom=hasCustomStationeryColor(record);
   final board=record['kind']=='board',folder=record['boardFolder']==true;
-  return showDialog<({CoverStyle style,int color,bool custom})>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(title:const Text('Customize cover'),content:SizedBox(width:350,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+  return showDialog<({CoverStyle style,int color,bool custom})>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>LunaAlertDialog(title:const Text('Customize cover'),content:SizedBox(width:350,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
     SizedBox(height:154,child:StationeryCover(title:titleOf(record),color:Color(color),style:style,board:board,folder:folder)),
     const SizedBox(height:12),
     for(final option in CoverStyle.values) ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(coverStyleLabel(option,board&&!folder)),trailing:Icon(style==option?Icons.check_circle:Icons.radio_button_unchecked),onTap:()=>refresh(()=>style=option)),

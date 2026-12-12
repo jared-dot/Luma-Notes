@@ -10,7 +10,7 @@ void main() {
         home: const Scaffold(body: SingleChildScrollView(child: AboutSection())),
       ));
       expect(find.text('ABOUT'), findsOneWidget);
-      expect(find.text('Version 1.0.9 (build 63)'), findsOneWidget);
+      expect(find.text('Version 1.0.9 (build 64)'), findsOneWidget);
       expect(find.text('Jared Alasa-as'), findsOneWidget);
       expect(find.text('GitHub'), findsOneWidget);
       expect(find.text('jared-dot/Luma-Notes'), findsOneWidget);

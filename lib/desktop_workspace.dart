@@ -157,13 +157,13 @@ class LunaPaneTitle extends StatefulWidget {
   @override State<LunaPaneTitle> createState()=>_LunaPaneTitleState();
 }
 class _LunaPaneTitleState extends State<LunaPaneTitle>{
-  bool hover=false,focused=false,tapped=false;
+  bool hover=false,focused=false;
   @override Widget build(BuildContext context){
-    final visible=widget.onCollapse!=null&&(hover||focused||tapped);
+    final visible=widget.onCollapse!=null&&(widget.touch||hover||focused);
     final reduced=GlassSettings.of(context).reduceMotion||MediaQuery.of(context).disableAnimations;
     return MouseRegion(onEnter:(_)=>setState(()=>hover=true),onExit:(_)=>setState(()=>hover=false),
       child:Focus(canRequestFocus:false,skipTraversal:true,onFocusChange:(v)=>setState(()=>focused=v),
-        child:GestureDetector(behavior:HitTestBehavior.opaque,onTap:widget.touch?()=>setState(()=>tapped=!tapped):null,
-          child:Row(children:[if(widget.onCollapse!=null)AnimatedContainer(duration:reduced?Duration.zero:const Duration(milliseconds:180),curve:Curves.easeOutCubic,width:visible?34:0,height:36,clipBehavior:Clip.hardEdge,decoration:const BoxDecoration(),child:OverflowBox(minWidth:34,maxWidth:34,alignment:Alignment.centerLeft,child:IconButton(tooltip:widget.tooltip,onPressed:widget.onCollapse,padding:EdgeInsets.zero,icon:const Icon(Icons.keyboard_double_arrow_left,size:20)))),Expanded(child:Text(widget.title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w600)))]))));
+        child:GestureDetector(behavior:HitTestBehavior.opaque,onTap:null,
+          child:Row(children:[if(widget.onCollapse!=null)AnimatedContainer(duration:reduced?Duration.zero:const Duration(milliseconds:180),curve:Curves.easeOutCubic,width:visible?(widget.touch?48:34):0,height:widget.touch?48:36,clipBehavior:Clip.hardEdge,decoration:const BoxDecoration(),child:OverflowBox(minWidth:widget.touch?48:34,maxWidth:widget.touch?48:34,alignment:Alignment.centerLeft,child:IconButton(tooltip:widget.tooltip,onPressed:widget.onCollapse,padding:EdgeInsets.zero,icon:const Icon(Icons.keyboard_double_arrow_left,size:20)))),Expanded(child:Text(widget.title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w600)))]))));
   }
 }
