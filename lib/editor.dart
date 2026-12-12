@@ -124,10 +124,11 @@ class LunaHeaderFade extends StatelessWidget{
 
 /// Edge-only backdrop blur, with no opaque white/black band or hit targets.
 class LunaGlassEdge extends StatelessWidget {
-  const LunaGlassEdge({super.key,required this.height,this.bottom=false});
+  const LunaGlassEdge({super.key,required this.height,this.bottom=false,this.tint});
   final double height;final bool bottom;
+  final Color? tint;
   @override Widget build(BuildContext context){
-    final tint=lunaHeaderColor(context);
+    final tint=this.tint??lunaHeaderColor(context);
     return IgnorePointer(child:SizedBox(height:height,width:double.infinity,child:DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(
       begin:bottom?Alignment.bottomCenter:Alignment.topCenter,
       end:bottom?Alignment.topCenter:Alignment.bottomCenter,
@@ -1396,8 +1397,8 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
     IconButton(tooltip:'New page',onPressed:addPage,icon:const Icon(Icons.add,size:22),padding:EdgeInsets.zero,constraints:const BoxConstraints.tightFor(width:48,height:48)),
   ])));
   @override Widget build(BuildContext context){final dark=Theme.of(context).brightness==Brightness.dark;final paper=dark&&note['paper']==0xffffffff?Colors.black:Color(note['paper'] as int);final layout=LunaLayoutSpec.of(context);final wide=layout.wide;final desktop=desktopDock;final desktopText=desktop&&mode=='text';final workspace=DesktopWorkspaceActions.of(context);final separate=separateEditorHeader;final sidebarWidth=layout.pageSidebarWidth;final safe=MediaQuery.paddingOf(context);final editorWorkspaceColor=dark&&widget.vault.preferences['amoledBlack']==true?const Color(0xff18181b):Theme.of(context).scaffoldBackgroundColor;return Scaffold(backgroundColor:editorWorkspaceColor,body:AnnotatedRegion<SystemUiOverlayStyle>(value:(dark?SystemUiOverlayStyle.light:SystemUiOverlayStyle.dark).copyWith(statusBarColor:Colors.transparent,systemNavigationBarColor:Colors.transparent,systemNavigationBarContrastEnforced:false),child:Stack(key:editorRootKey,children:[
-      Positioned.fill(top:separate?safe.top+56:0,child:Row(children:[LunaAnimatedSidebar(open:wide&&pageSidebar,width:sidebarWidth,resizing:!wide,child:Padding(padding:EdgeInsets.only(top:separate?0:safe.top+64),child:SizedBox(width:sidebarWidth,child:pageSidebarVisited?pageList():const SizedBox.shrink()))),Expanded(child:editablePages(paper,dark))])),
-      if(!desktop)Positioned(top:separate?safe.top+56:0,left:0,right:0,child:LunaGlassEdge(height:separate?44:150)),
+      Positioned.fill(key:const ValueKey('note-document-viewport'),top:separate?safe.top+56:0,child:Row(children:[LunaAnimatedSidebar(open:wide&&pageSidebar,width:sidebarWidth,resizing:!wide,child:Padding(padding:EdgeInsets.only(top:separate?0:safe.top+64),child:SizedBox(width:sidebarWidth,child:pageSidebarVisited?pageList():const SizedBox.shrink()))),Expanded(child:editablePages(paper,dark))])),
+      if(!separate)Positioned(top:0,left:0,right:0,child:LunaGlassEdge(height:150,tint:editorWorkspaceColor)),
       if(padOpen)easyTargetWindow(),
       if(padOpen)easyFloatingPad(),
       Positioned(top:safe.top+6,left:safe.left+8,right:safe.right+8,child:NativeInkUiShield(child:Row(children:[headerButton(widget.desktopLease!=null?Icons.close:Icons.arrow_back_ios_new,widget.desktopLease!=null?'Close document':'Back',(){if(widget.desktopLease?.readyToClose==false)return;save();Navigator.pop(context);}),if(workspace!=null)workspace.restorationControl(),if(wide&&!desktop)headerAction(Icons.view_sidebar_outlined,'Page sidebar',()=>setState((){pageSidebar=!pageSidebar;pageSidebarVisited=true;}),active:pageSidebar),Expanded(child:InkWell(key:infoKey,onTap:notebookInfo,child:Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:10),child:Row(children:[Flexible(child:Text(title.text.trim().isEmpty?'Untitled note':title.text,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:17,fontWeight:FontWeight.w600))),const Icon(Icons.arrow_drop_down,size:19)])))),if(mode!='scroll'&&!compactDesktopHeader)... [headerHistory(),const SizedBox(width:3)],if(directDesktopSearch)headerAction(Icons.search,'Find in note',find),moreMenu(),if(!compactDesktopHeader)...[const SizedBox(width:3),headerAction(mode=='text'?Icons.draw_outlined:Icons.keyboard_outlined,mode=='text'?'Drawing mode':'Keyboard mode',()=>changeMode(mode=='text'?'ink':'text'),filled:true)]]))),

@@ -4,6 +4,7 @@ Start here for development, testing and releases. Historical reports record what
 
 ## Current status
 
+- [Build 65 Hotfix 1](history/BUILD65_HOTFIX1_STATUS.md) — restore the original mobile floating editor headers on tablets.
 - [Build 65](history/BUILD65_STATUS.md) — material, tablet and release candidate status.
 - [Windows ASR investigation](releases/WINDOWS_ASR.md) — release restriction and Microsoft submission.
 

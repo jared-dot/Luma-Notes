@@ -18,8 +18,9 @@ class LunaLayoutSpec {
   static LunaLayoutSpec of(BuildContext context) =>
       LunaLayoutSpec.resolve(MediaQuery.sizeOf(context), defaultTargetPlatform);
   bool get wide => kind != LunaLayout.phone && size.width >= (kind == LunaLayout.tablet ? 720 : 760);
-  bool get separateEditorHeader => kind == LunaLayout.desktop ||
-      (kind == LunaLayout.tablet && size.width > size.height);
+  // Header architecture is independent of the width-dependent tool layout.
+  // All touch layouts keep their existing full-bleed mobile header.
+  bool get separateEditorHeader => kind == LunaLayout.desktop;
   bool get wideLibrary => kind != LunaLayout.phone && size.width >= 700;
   double get libraryInset => wideLibrary ? (kind == LunaLayout.tablet ? 24 : 20) : 14;
   double get libraryGap => wideLibrary ? 16 : 12;

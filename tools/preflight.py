@@ -57,9 +57,14 @@ if "if((!wide&&!mobileSidebar)||filter.startsWith('board:'))headerAction(" not i
 # v1.0.7+13 large-board performance and full-bleed visual regression guards.
 if 'const Positioned(bottom:0,left:0,right:0,child:LunaGlassEdge(height:150,bottom:true))' in editor:
     issues.append('lib/editor.dart: bottom editor fade should be removed')
-if 'if(widget.desktopLease==null&&!Platform.isWindows)Positioned(top:separate?safe.top+56:0,left:0,right:0,child:LunaGlassEdge(height:separate?44:155))' not in board:
-    issues.append('lib/board.dart: shared top-only gradient missing')
-if 'Widget workspace(CreativeBoardData b)' not in board or 'Positioned.fill(top:separate?safe.top+(topTools?112:56):0,child:shotsView?Padding(' not in board:
+layout_source=(root/'lib/responsive_layout.dart').read_text(encoding='utf-8')
+if 'bool get separateEditorHeader => kind == LunaLayout.desktop;' not in layout_source:
+    issues.append('lib/responsive_layout.dart: touch layouts must use the mobile floating header')
+if 'if(!separate)Positioned(top:0,left:0,right:0,child:LunaGlassEdge(height:150,tint:editorWorkspaceColor))' not in editor:
+    issues.append('lib/editor.dart: full-height mobile workspace-tinted top fade missing')
+if 'if(!separate)Positioned(top:0,left:0,right:0,child:LunaGlassEdge(height:155))' not in board:
+    issues.append('lib/board.dart: full-height mobile top-only gradient missing')
+if 'Widget workspace(CreativeBoardData b)' not in board or "Positioned.fill(key:const ValueKey('board-content-viewport'),top:separate?safe.top+(topTools?112:56):0,child:shotsView?Padding(" not in board:
     issues.append('lib/board.dart: responsive canvas header reservation missing')
 if 'canvas.drawPoints(ui.PointMode.points,dots' not in board:
     issues.append('lib/board.dart: batched grid dot renderer missing')

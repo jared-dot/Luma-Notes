@@ -77,11 +77,12 @@ void main(){
       dir.deleteSync(recursive:true);
     }
   });
-  test('header fade is retained on phones and portrait tablets, not landscape or Windows',(){
+  test('mobile floating header is retained on phones and both tablet orientations, not Windows',(){
     expect(LunaLayoutSpec.resolve(const Size(390,840),TargetPlatform.android).separateEditorHeader,isFalse);
     expect(LunaLayoutSpec.resolve(const Size(840,390),TargetPlatform.android).separateEditorHeader,isFalse);
     expect(LunaLayoutSpec.resolve(const Size(800,1200),TargetPlatform.android).separateEditorHeader,isFalse);
-    expect(LunaLayoutSpec.resolve(const Size(1200,800),TargetPlatform.android).separateEditorHeader,isTrue);
+    expect(LunaLayoutSpec.resolve(const Size(1200,800),TargetPlatform.android).separateEditorHeader,isFalse);
+    expect(LunaLayoutSpec.resolve(const Size(580,800),TargetPlatform.android).separateEditorHeader,isFalse);
     expect(LunaLayoutSpec.resolve(const Size(500,900),TargetPlatform.windows).separateEditorHeader,isTrue);
   });
   test('PNG page archive retains byte contents, title and numerical ordering',(){

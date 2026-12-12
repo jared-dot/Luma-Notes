@@ -41,8 +41,10 @@ import 'render_bins.dart';
 /// Creative workspace deliberately does not use the paginated Quill editor,
 /// note sync paths, or original scratch-board storage.
 class BoardEditor extends StatefulWidget {
-  const BoardEditor({super.key,required this.vault,required this.record,this.desktopLease});
+  const BoardEditor({super.key,required this.vault,required this.record,this.desktopLease,this.cacheDirectory});
   final Vault vault;final Json record;final DesktopEditorLease? desktopLease;
+  // Optional isolated preview cache for integration/widget harnesses.
+  final Directory? cacheDirectory;
   @override State<BoardEditor> createState()=>_CreativeBoardState();
 }
 class _CreativeBoardState extends State<BoardEditor> with WidgetsBindingObserver {
@@ -219,7 +221,7 @@ class _CreativeBoardState extends State<BoardEditor> with WidgetsBindingObserver
   Map<String,String> usedAssets(CreativeBoardData b)=>{for(final c in b.cards)if(c.asset!=null&&assets[c.asset]!=null)c.asset!:assets[c.asset]!};
   Future<void> load()async{
     try{
-      directory=Directory(p.join((await getApplicationSupportDirectory()).path,'luna-creative-cache'));
+      directory=widget.cacheDirectory??Directory(p.join((await getApplicationSupportDirectory()).path,'luna-creative-cache'));
       await directory.create(recursive:true);
       _spatial?.board.renderRevision.invalidate();
       store=CreativeStore();assets.clear();known.clear();fingerprints.clear();
@@ -734,7 +736,7 @@ class _CreativeBoardState extends State<BoardEditor> with WidgetsBindingObserver
     return Stack(fit:StackFit.expand,children:[
       // Render the canvas to every edge, INCLUDING behind the system bars
       // and both control trays. Only overlays block input to their own hit areas.
-      Positioned.fill(top:separate?safe.top+(topTools?112:56):0,child:shotsView?Padding(
+      Positioned.fill(key:const ValueKey('board-content-viewport'),top:separate?safe.top+(topTools?112:56):0,child:shotsView?Padding(
         padding:EdgeInsets.only(top:separate?12:safe.top+76,bottom:safe.bottom+12),
         child:shotList(b)):canvas(b)),
       if(!shotsView&&tool!='Pan'&&copiedCards.isNotEmpty)Positioned(
@@ -770,7 +772,7 @@ class _CreativeBoardState extends State<BoardEditor> with WidgetsBindingObserver
             :workspace(board!)),
           // Identical top-edge treatment to the Notes editor. The canvas
           // shows through the fade; the bottom stays completely clear.
-          if(widget.desktopLease==null&&!Platform.isWindows)Positioned(top:separate?safe.top+56:0,left:0,right:0,child:LunaGlassEdge(height:separate?44:155)),
+          if(!separate)Positioned(top:0,left:0,right:0,child:LunaGlassEdge(height:155)),
           Positioned(top:safe.top+6,left:safe.left+8,right:safe.right+8,
             child:NativeInkUiShield(child:Row(children:[
               if(widget.desktopLease!=null)...[headerAction(Icons.close,'Close document',closeBoard),if(board?.parent!=null&&store.board(board!.parent!)?.folder==false)headerAction(Icons.arrow_back_ios_new,'Parent board',backBoard),if(DesktopWorkspaceActions.of(context)!=null)DesktopWorkspaceActions.of(context)!.restorationControl()]else headerAction(Icons.arrow_back_ios_new,'Back',backBoard),
