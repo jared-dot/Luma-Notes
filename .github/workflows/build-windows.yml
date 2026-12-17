@@ -105,8 +105,18 @@ jobs:
             if (!(Test-Path (Join-Path $release $required))) { throw "Missing runtime: $required" }
           }
           $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-          & $compiler /nologo /target:exe /platform:x64 /optimize+ /reference:System.IO.Compression.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll /reference:Microsoft.CSharp.dll /resource:tool/windows/publisher.xml,publisher.xml "/out:$release/NotesSetup.exe" tool/windows/NotesSetup.cs
+          $source = (Resolve-Path 'tool/windows/NotesSetup.cs').Path
+          $tests = (Resolve-Path 'tool/windows/SetupTests.cs').Path
+          $publisher = (Resolve-Path 'tool/windows/publisher.xml').Path
+          $setup = Join-Path $release 'NotesSetup.exe'
+          $suite = Join-Path $env:RUNNER_TEMP 'SetupTests.exe'
+          $options = @('/nologo','/target:exe','/platform:x64','/optimize+','/reference:System.IO.Compression.dll','/reference:System.Windows.Forms.dll','/reference:System.Web.Extensions.dll','/reference:Microsoft.CSharp.dll',"/resource:$publisher,publisher.xml")
+          & $compiler @options "/out:$setup" $source
           if ($LASTEXITCODE -ne 0) { throw 'Notes setup helper compilation failed' }
+          & $compiler @options /main:SetupTests "/out:$suite" $source $tests
+          if ($LASTEXITCODE -ne 0) { throw 'Setup test compilation failed' }
+          & $suite
+          if ($LASTEXITCODE -ne 0) { throw 'Setup security tests failed' }
           Copy-Item docs/releases/INSTALL.md (Join-Path $release 'README.md')
           Copy-Item LICENSE-SABER.txt (Join-Path $release 'LICENSE-SABER.txt')
       - name: Optional Authenticode signing and release evidence

@@ -186,6 +186,8 @@ class SpatialTextLayout {
       while(i<paragraphs.length&&_task(paragraphs[i])&&
         (i==start||paragraphs[i-1].end+1==paragraphs[i].start)){i++;}
       final g=_Group(paragraphs.sublist(start,i),groupIndex++);
+      final totals=view?['totals'] as List?;
+      if(totals!=null&&g.index<totals.length)g.total=totals[g.index] as int;
       for(final p in g.rows){groups[p]=g;}
       final hide=view?['${g.index}']==true;
       final visible=g.visible(0,g.rows.length,view!=null&&view['keep']!=true,hide).toList();
@@ -195,13 +197,13 @@ class SpatialTextLayout {
     _Group? previous;
     for(final p in orderedRows) {
       final group=groups[p];
-      if(group!=null&&previous!=group&&group.count>0&&view!=null){
+      if(group!=null&&previous!=group&&group.count>0){
         while(objects.any((o)=>o.overlaps(Rect.fromLTWH(0,y,150,30)))){y+=30;}
-        handles.add((rect:Rect.fromLTWH(0,y,150,30),group:group,row:p,disclosure:true));
+        if(view!=null)handles.add((rect:Rect.fromLTWH(0,y,150,30),group:group,row:p,disclosure:true));
         y+=30;
       }
       previous=group;
-      if(group!=null&&view?['${group.index}']==true&&group.rows.every(_done))continue;
+      if(group!=null&&view?['${group.index}']==true&&group.localCount==group.rows.length)continue;
       final continuation=continuesParagraph&&identical(p,paragraphs.first);
       final list=p.attributes['list'];
       if(list=='ordered'){ordered++;}else{ordered=0;}
@@ -505,11 +507,14 @@ class _ImeScrollBoundary extends RenderProxyBox {
 /// Native keyboard/IME is retained through EditableText. Its visual layout is
 /// hidden; caret, selection and hit testing belong to the spatial renderer.
 class SpatialPageEditor extends StatefulWidget {
-  const SpatialPageEditor({super.key,this.preferences,this.taskKey,this.savePreference,required this.surfaceKey,required this.controller,required this.focus,required this.page,required this.attachment,required this.minHeight,required this.editable,required this.showCursor,this.detailScale=1,this.paintRegion,this.onTextTap,this.pasteTables,this.onMeasured,this.visibleArea,this.onDragEdge,this.onCaretVisible,this.keyboardKey,this.documentSelection,this.documentOwner=false,this.documentBounds,this.onDocumentDrag,this.onDocumentDragEnd,this.onDocumentClipboard,this.onDocumentReplace,this.orderedSeed=0,this.continuesParagraph=false});
+  const SpatialPageEditor({super.key,this.preferences,this.taskKey,this.flowTask,this.groupBase=0,this.groupCounts,this.savePreference,required this.surfaceKey,required this.controller,required this.focus,required this.page,required this.attachment,required this.minHeight,required this.editable,required this.showCursor,this.detailScale=1,this.paintRegion,this.onTextTap,this.pasteTables,this.onMeasured,this.visibleArea,this.onDragEdge,this.onCaretVisible,this.keyboardKey,this.documentSelection,this.documentOwner=false,this.documentBounds,this.onDocumentDrag,this.onDocumentDragEnd,this.onDocumentClipboard,this.onDocumentReplace,this.orderedSeed=0,this.continuesParagraph=false});
   final int orderedSeed;
   final bool continuesParagraph;
   final Map? preferences;
   final String? taskKey;
+  final int groupBase;
+  final List<int>? groupCounts;
+  final bool Function(String,int,int?)? flowTask;
   final void Function(String,dynamic)? savePreference;
   final GlobalKey surfaceKey;
   final GlobalKey<EditableTextState>? keyboardKey;
@@ -639,15 +644,17 @@ class _SpatialPageEditorState extends State<SpatialPageEditor> with WidgetsBindi
   },child:child):child;
   @override void dispose(){removeOverlay();WidgetsBinding.instance.removeObserver(this);qController.removeListener(modelChanged);widget.focus.removeListener(focusChanged);input.removeListener(push);input.dispose();super.dispose();}
   void reportMeasurement(){if(widget.onMeasured==null)return;WidgetsBinding.instance.addPostFrameCallback((_){if(!mounted)return;final r=render;if(r==null)return;final measured={for(final e in r.rects.entries)e.key:e.value.size};final old=lastMeasured;if(old!=null&&old.length==measured.length&&measured.entries.every((e)=>old[e.key]==e.value))return;lastMeasured=measured;widget.onMeasured?.call(measured);});}
-  @override Widget build(BuildContext context){super.build(context);return LayoutBuilder(builder:(ctx,b){reportMeasurement();queueOverlay();final style=documentTextStyle(DefaultTextStyle.of(ctx).style.color??Theme.of(ctx).colorScheme.onSurface);final color=Theme.of(ctx).colorScheme.primary;final attrs={for(final e in qController.getSelectionStyle().attributes.entries)e.key:e.value.value};final caretStyle=widget.editable?_style(style,attrs,attrs):null;final delta=qController.document.toDelta().toJson();if(widget.editable&&widget.preferences!=null&&delta.any((op)=>['checked','unchecked'].contains(op['attributes']?['list']))){
-      delta[0]={...delta.first,'_view':{'keep':pref('tasksKeep'),for(final e in widget.preferences!.entries)if(e.key.toString().startsWith('${widget.taskKey}-'))e.key.toString().split('-').last:e.value}};
+  @override Widget build(BuildContext context){super.build(context);return LayoutBuilder(builder:(ctx,b){reportMeasurement();queueOverlay();final style=documentTextStyle(DefaultTextStyle.of(ctx).style.color??Theme.of(ctx).colorScheme.onSurface);final color=Theme.of(ctx).colorScheme.primary;final attrs={for(final e in qController.getSelectionStyle().attributes.entries)e.key:e.value.value};final caretStyle=widget.editable?_style(style,attrs,attrs):null;final delta=qController.document.toDelta().toJson();if(widget.preferences!=null&&delta.any((op)=>['checked','unchecked'].contains(op['attributes']?['list']))){
+      delta[0]={...delta.first,'_view':{'keep':pref('tasksKeep'),'totals':widget.groupCounts,
+        for(final e in widget.preferences!.entries)if(e.key.toString().startsWith('${widget.taskKey}-'))
+        '${(int.tryParse(e.key.toString().split('-').last)??-1)-widget.groupBase}':e.value}};
     }
     WidgetsBinding.instance.addPostFrameCallback((_){
       if(!mounted)return;
       final next=render?.flow?.handles??<_Handle>[];
       if(!listEquals(handles,next))setState((){handles=[...next];});
     });
-    final objects=spatialObjects(widget.page,delta);return Stack(children:[GestureDetector(behavior:HitTestBehavior.translucent,onTapUp:widget.editable?(d)=>selectAt(d.globalPosition):null,onLongPressStart:widget.editable?(d)=>menu(d.globalPosition):null,onLongPressMoveUpdate:widget.editable?(d){selectAt(d.globalPosition,extend:true);if(!widget.documentOwner)widget.onDragEdge?.call(d.globalPosition);}:null,onLongPressEnd:widget.editable?(d)=>clipboardMenu(d.globalPosition):null,onLongPressCancel:widget.editable?(){widget.onDocumentDragEnd?.call();selectionAnchor=null;}:null,onSecondaryTapUp:widget.editable?(d){if(Platform.isWindows){secondaryMenu(d.globalPosition);}else{menu(d.globalPosition);clipboardMenu(d.globalPosition);}}:null,child:GestureDetector(supportedDevices:const {PointerDeviceKind.mouse},behavior:HitTestBehavior.deferToChild,onPanStart:widget.editable?(d){final r=render;if(r==null||r.hitsObject(r.globalToLocal(d.globalPosition)))return;selectAt(d.globalPosition);selectionAnchor=qController.selection.extentOffset;}:null,onPanUpdate:widget.editable?(d){if(selectionAnchor!=null){selectAt(d.globalPosition,extend:true);if(!widget.documentOwner)widget.onDragEdge?.call(d.globalPosition);}}:null,onPanEnd:widget.editable?(_){widget.onDocumentDragEnd?.call();selectionAnchor=null;menuVisible=!Platform.isWindows;queueOverlay();}:null,onPanCancel:(){widget.onDocumentDragEnd?.call();selectionAnchor=null;},child:ClipRect(child:_SpatialCanvas(key:widget.surfaceKey,delta:delta,objects:objects,style:style,direction:Directionality.of(ctx),selection:widget.editable?(widget.documentSelection??qController.selection):const TextSelection.collapsed(offset:-1),showCursor:widget.editable&&widget.showCursor&&widget.focus.hasFocus&&widget.documentSelection==null,cursorColor:color,caretStyle:caretStyle,minHeight:widget.minHeight,detailScale:widget.detailScale,paintRegion:widget.paintRegion,orderedSeed:widget.orderedSeed,continuesParagraph:widget.continuesParagraph,children:[for(final object in objects)KeyedSubtree(key:ValueKey(object.id),child:_FitSpatialFrame(maxHeight:widget.minHeight,child:widget.attachment(object.id,b.maxWidth)))])))),if(widget.editable)for(final h in handles)control(h),if(widget.editable)Positioned(top:0,left:0,width:math.min(200.0,b.maxWidth),height:24,child:IgnorePointer(child:ExcludeSemantics(child:Opacity(opacity:0,child:_KeepImeScrollLocal(child:clipboardKeys(EditableText(key:keyboardKey,controller:input,focusNode:widget.focus,style:style,cursorColor:color,backgroundCursorColor:Colors.transparent,keyboardType:TextInputType.multiline,maxLines:null,showCursor:false,enableInteractiveSelection:false,scrollPadding:EdgeInsets.zero))))))) ]);});}
+    final objects=spatialObjects(widget.page,delta);return Stack(children:[GestureDetector(behavior:HitTestBehavior.translucent,onTapUp:widget.editable?(d)=>selectAt(d.globalPosition):null,onLongPressStart:widget.editable?(d)=>menu(d.globalPosition):null,onLongPressMoveUpdate:widget.editable?(d){selectAt(d.globalPosition,extend:true);if(!widget.documentOwner)widget.onDragEdge?.call(d.globalPosition);}:null,onLongPressEnd:widget.editable?(d)=>clipboardMenu(d.globalPosition):null,onLongPressCancel:widget.editable?(){widget.onDocumentDragEnd?.call();selectionAnchor=null;}:null,onSecondaryTapUp:widget.editable?(d){if(Platform.isWindows){secondaryMenu(d.globalPosition);}else{menu(d.globalPosition);clipboardMenu(d.globalPosition);}}:null,child:GestureDetector(supportedDevices:const {PointerDeviceKind.mouse},behavior:HitTestBehavior.deferToChild,onPanStart:widget.editable?(d){final r=render;if(r==null||r.hitsObject(r.globalToLocal(d.globalPosition)))return;selectAt(d.globalPosition);selectionAnchor=qController.selection.extentOffset;}:null,onPanUpdate:widget.editable?(d){if(selectionAnchor!=null){selectAt(d.globalPosition,extend:true);if(!widget.documentOwner)widget.onDragEdge?.call(d.globalPosition);}}:null,onPanEnd:widget.editable?(_){widget.onDocumentDragEnd?.call();selectionAnchor=null;menuVisible=!Platform.isWindows;queueOverlay();}:null,onPanCancel:(){widget.onDocumentDragEnd?.call();selectionAnchor=null;},child:ClipRect(child:_SpatialCanvas(key:widget.surfaceKey,delta:delta,objects:objects,style:style,direction:Directionality.of(ctx),selection:widget.editable?(widget.documentSelection??qController.selection):const TextSelection.collapsed(offset:-1),showCursor:widget.editable&&widget.showCursor&&widget.focus.hasFocus&&widget.documentSelection==null,cursorColor:color,caretStyle:caretStyle,minHeight:widget.minHeight,detailScale:widget.detailScale,paintRegion:widget.paintRegion,orderedSeed:widget.orderedSeed,continuesParagraph:widget.continuesParagraph,children:[for(final object in objects)KeyedSubtree(key:ValueKey(object.id),child:_FitSpatialFrame(maxHeight:widget.minHeight,child:widget.attachment(object.id,b.maxWidth)))])))),for(final h in handles)control(h),if(widget.editable)Positioned(top:0,left:0,width:math.min(200.0,b.maxWidth),height:24,child:IgnorePointer(child:ExcludeSemantics(child:Opacity(opacity:0,child:_KeepImeScrollLocal(child:clipboardKeys(EditableText(key:keyboardKey,controller:input,focusNode:widget.focus,style:style,cursorColor:color,backgroundCursorColor:Colors.transparent,keyboardType:TextInputType.multiline,maxLines:null,showCursor:false,enableInteractiveSelection:false,scrollPadding:EdgeInsets.zero))))))) ]);});}
 }
 
 /// Keep large objects inside one sheet without truncating their contents.

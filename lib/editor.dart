@@ -636,12 +636,52 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
     try{ps.controller.compose(diff,TextSelection.collapsed(offset:ps.controller.selection.extentOffset.clamp(0,math.max(0,flowLength(delta)-1)).toInt()),q.ChangeSource.remote);}finally{history.ignoreChange=was;}
     raw['delta']=ps.controller.document.toDelta().toJson();
   }
-  bool reflowGroup(Map target){
+  final _taskSummaries=Expando<(bool,ChecklistSummary)>();
+  ({String key,int base,List<int>? counts}) taskScope(int i){
+    int first=i;
+    while(first>0&&pages[first]['flowContinuation']==true){first--;}
+    final key='tasks-${note['id']}-$first';
+    if(first==i&&(i+1==pages.length||pages[i+1]['flowContinuation']!=true))return (key:key,base:0,counts:null);
+    var previous=false,base=0,size=0;
+    final totals=<int>[];
+    for(int j=first;j<pages.length&&(j==first||pages[j]['flowContinuation']==true);j++){
+      final d=pages[j]['delta'] as List,joined=pages[j]['flowJoin']==true;
+      final cache=_taskSummaries[d];
+      final summary=cache!=null&&cache.$1==joined?cache.$2:ChecklistSummary(d,joined);
+      _taskSummaries[d]=(joined,summary);
+      final start=totals.length-(previous&&summary.starts?1:0);
+      if(i==j){base=start;size=summary.counts.length;}
+      for(final (k,count) in summary.counts.indexed){
+        if(start+k==totals.length)totals.add(0);
+        totals[start+k]+=count;
+      }
+      previous=summary.ends;
+    }
+    return (key:key,base:base,counts:totals.sublist(base,base+size));
+  }
+  bool editAcrossPages(Map raw,String action,int offset,int? destination){
+    final i=pages.indexOf(raw);
+    if(i<0||flowApplying||closing||pointer!=null||hasDocumentSelection)return true;
+    if(raw['flowContinuation']!=true&&(i+1==pages.length||pages[i+1]['flowContinuation']!=true))return false;
+    final before=raw['delta'];
+    flushFlow();
+    if(!pages.contains(raw)||!identical(raw['delta'],before))return true;
+    flowApplying=true;
+    try{
+      if(reflowGroup(raw,task:(action,offset,destination))){
+        timeline.record(pages,index);
+        changed(needsFlow:false);
+        setState((){});elementRefresh.value++;
+      }
+    }finally{flowApplying=false;}
+    return true;
+  }
+  bool reflowGroup(Map target,{(String,int,int?)? task}){
     final originalIndex=pages.indexWhere((p)=>identical(p,target));if(originalIndex<0)return false;
     var first=originalIndex;while(first>0&&(pages[first] as Map)['flowContinuation']==true)first--;
     var end=first+1;while(end<pages.length&&(pages[end] as Map)['flowContinuation']==true)end++;
     final group=pages.sublist(first,end).cast<Map>();final active=rawPage;final activeSession=sessions[active];final focused=activeSession?.focus.hasFocus==true&&mode=='text'&&selectedElement==null;
-    final stream=<dynamic>[];var caret=-1;final anchors=Map<Map,List<dynamic>>.identity();
+    final stream=<dynamic>[];var caret=-1,taskStart=-1;int? taskDestination;final anchors=Map<Map,List<dynamic>>.identity();
     final measured=<String,Size>{};bool anchored=false;final flowItems=<String,({Map owner,Map item,String kind})>{};
     for(final raw in group){for(final kind in attachmentKinds){for(final value in raw[kind] as List? ?? []){if(value is Map&&value['anchorMode']=='flow'&&value['id'] is String)flowItems[value['id'] as String]=(owner:raw,item:value,kind:kind);}}}
     for(final raw in group){
@@ -650,9 +690,19 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
       if(render is SpatialRender&&render.hasSize){for(final e in render.rects.entries){measured[e.key]=e.value.size;}}
       final parts=flowParts(d,caret:identical(raw,active)?activeSession?.controller.selection.extentOffset??0:0,joined:raw['flowJoin']==true,flowingIds:flowItems.keys.toSet());
       if(identical(raw,active)&&focused)caret=flowLength(stream)+parts.textOffset;
+      if(task!=null&&identical(raw,target)){
+        int logical(int at)=>flowLength(stream)+flowParts(d,caret:at,joined:raw['flowJoin']==true,flowingIds:flowItems.keys.toSet()).textOffset;
+        taskStart=logical(task.$2);
+        if(task.$3!=null)taskDestination=logical(task.$3!);
+      }
       anchors[raw]=parts.anchors;stream.addAll(parts.text);
       // Freeze legacy anchors at their actual visual location before moving their markers.
       for(final kind in attachmentKinds){for(final item in raw[kind] as List? ?? []){if(item['anchorMode']=='flow'||item['spatialY']!=null)continue;final rect=render is SpatialRender?render.rects[item['id']]:null; if(rect!=null){item['spatialY']=rect.top;anchored=true;}}}
+    }
+    if(task!=null){
+      final after=editFlowChecklist(stream,taskStart,task.$1,widget.vault.preferences['tasksTop']==true,destination:taskDestination);
+      if(after==null)return false;
+      if(focused&&task.$1!='toggle')caret=after;
     }
     final textLength=flowLength(stream);var consumed=0,at=0;bool altered=anchored;Map? caretPage;int caretOffset=0;
     Map appendPage(Map source){final p=newPage();for(final k in ['paper','pattern','paperMode']){if(source.containsKey(k))p[k]=source[k];}p['height']=source['height'];p['paperWidth']=source['paperWidth']??basePageWidth;p['inlineVersion']=1;p['flowContinuation']=true;group.add(p);anchors[p]=[];pages.insert(first+group.length-1,p);altered=true;return p;}
@@ -1418,7 +1468,8 @@ class _NoteEditorState extends State<NoteEditor> with WidgetsBindingObserver {
           ValueListenableBuilder<int>(valueListenable:elementRefresh,builder:(_,__,___){
             final objects=spatialObjects(raw,ps.controller.document.toDelta().toJson());
             return AnimatedBuilder(animation:Listenable.merge([for(final o in objects)geometryRevision(o.id)]),builder:(_,__){
-              return RepaintBoundary(child:IgnorePointer(ignoring:mode!='text'||pinching,child:SpatialPageEditor(key:ObjectKey(raw),preferences:widget.vault.preferences,savePreference:widget.vault.setPreference,taskKey:'tasks-${note['id']}-$i',surfaceKey:ps.spatialKey,keyboardKey:ps.keyboardKey,controller:ps.controller,focus:ps.focus,page:raw,orderedSeed:orderedSeedFor(i),continuesParagraph:continuesParagraphAt(i),attachment:(id,w)=>renderSingleElement(id,raw,w),minHeight:math.max(0.0,(raw['height'] as num).toDouble()-30),editable:mode=='text',detailScale:mode=='text'?1:pageRenderScale(b.maxWidth),showCursor:selectedElement==null&&!resizing,onTextTap:(){clearDocumentSelection();if(index!=i)switchPage(i,reveal:false);chooseElement(null);},documentSelection:documentSelectionFor(raw),documentOwner:identical(documentSelectionOwner,raw),documentBounds:documentSelectionBounds,onDocumentDrag:(at,fixed,start)=>dragDocumentSelection(raw,at,fixed,start),onDocumentDragEnd:endDocumentDrag,onDocumentClipboard:(action)=>Platform.isWindows?windowsTextClipboard(raw,action):documentClipboard(raw,action),onDocumentReplace:replaceDocumentSelection,pasteTables:()=>pasteTables(raw,explicit:true),visibleArea:selectionViewport,onDragEdge:selectionDragEdge,onCaretVisible:revealSelectionCaret,onMeasured:(_){if(!mounted||closing||!pages.any((p)=>identical(p,raw)))return;if(flowDirty.contains(raw))scheduleFlow(record:false);})));
+              final scope=taskScope(i);
+              return RepaintBoundary(child:IgnorePointer(ignoring:mode!='text'||pinching,child:SpatialPageEditor(key:ObjectKey(raw),preferences:widget.vault.preferences,savePreference:(key,value){widget.vault.setPreference(key,value);if(mounted)setState((){});},taskKey:scope.key,groupBase:scope.base,groupCounts:scope.counts,flowTask:(action,offset,dest)=>editAcrossPages(raw,action,offset,dest),surfaceKey:ps.spatialKey,keyboardKey:ps.keyboardKey,controller:ps.controller,focus:ps.focus,page:raw,orderedSeed:orderedSeedFor(i),continuesParagraph:continuesParagraphAt(i),attachment:(id,w)=>renderSingleElement(id,raw,w),minHeight:math.max(0.0,(raw['height'] as num).toDouble()-30),editable:mode=='text',detailScale:mode=='text'?1:pageRenderScale(b.maxWidth),showCursor:selectedElement==null&&!resizing,onTextTap:(){clearDocumentSelection();if(index!=i)switchPage(i,reveal:false);chooseElement(null);},documentSelection:documentSelectionFor(raw),documentOwner:identical(documentSelectionOwner,raw),documentBounds:documentSelectionBounds,onDocumentDrag:(at,fixed,start)=>dragDocumentSelection(raw,at,fixed,start),onDocumentDragEnd:endDocumentDrag,onDocumentClipboard:(action)=>Platform.isWindows?windowsTextClipboard(raw,action):documentClipboard(raw,action),onDocumentReplace:replaceDocumentSelection,pasteTables:()=>pasteTables(raw,explicit:true),visibleArea:selectionViewport,onDragEdge:selectionDragEdge,onCaretVisible:revealSelectionCaret,onMeasured:(_){if(!mounted||closing||!pages.any((p)=>identical(p,raw)))return;if(flowDirty.contains(raw))scheduleFlow(record:false);})));
             });
           }),
         ]))),

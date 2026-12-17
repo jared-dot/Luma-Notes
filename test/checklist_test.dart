@@ -1,3 +1,4 @@
+import 'package:notes/attachment_layout.dart' show deltaLayoutText;
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,69 @@ import 'package:notes/model.dart';
 import 'package:notes/spatial_editor.dart';
 
 void main() {
+  test('Joined flow edits preserve nested moves and stop at prose', () {
+    final stream = <dynamic>[
+      {'insert': 'Parent'},
+      {
+        'insert': '\n',
+        'attributes': {'list': 'unchecked'},
+      },
+      {
+        'insert': 'Child',
+        'attributes': {'bold': true},
+      },
+      {
+        'insert': '\n',
+        'attributes': {'list': 'checked', 'indent': 1},
+      },
+      {'insert': 'Next'},
+      {
+        'insert': '\n',
+        'attributes': {'list': 'unchecked'},
+      },
+      {'insert': 'Body\nOther'},
+      {
+        'insert': '\n',
+        'attributes': {'list': 'checked'},
+      },
+    ];
+    expect(editFlowChecklist(stream, 0, 'move', false, destination: 13), 5);
+    expect(deltaLayoutText(stream), 'Next\nParent\nChild\nBody\nOther\n');
+    expect(stream.toString(), contains('bold'));
+    expect(editFlowChecklist(stream, 8, 'delete', false), 5);
+    expect(deltaLayoutText(stream), 'Next\nParent\nBody\nOther\n');
+    expect(stream.last['attributes']['list'], 'checked');
+    expect(
+      editFlowChecklist(stream, 1, 'move', false, destination: 18),
+      isNull,
+    );
+  });
+  test('Synthetic page terminator contributes no second completion', () {
+    final fragment = [
+      {'insert': 'first half'},
+      {
+        'insert': '\n',
+        'attributes': {'list': 'checked'},
+      },
+    ];
+    expect(ChecklistSummary(fragment, true).counts, [0]);
+    expect(ChecklistSummary(fragment, false).counts, [1]);
+  });
+  test('Edited then reverted List survives close and crash recovery', () {
+    final dir = Directory.systemTemp.createTempSync();
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/index.json');
+    final v = Vault(file);
+    final n = newChecklist('');
+    v.beginDraft(n, listStarter: true);
+    v.observeDraftEdit({...n, 'title': 'Work'});
+    v.observeDraftEdit(n);
+    expect(v.finalizeDraft(n['id']), false);
+    final next = Vault(file)..load();
+    expect(next.records.containsKey(n['id']), true);
+    expect(next.finalizeDraft(n['id']), false);
+  });
+
   test('Shortcut starter recovery is scoped to the draft ledger', () {
     final dir = Directory.systemTemp.createTempSync();
     addTearDown(() => dir.deleteSync(recursive: true));

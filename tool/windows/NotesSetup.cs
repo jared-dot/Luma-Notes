@@ -24,12 +24,12 @@ class NotesSetup {
     static string Hash(Stream s) {
         using (var sha=SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(s)).Replace("-","").ToLowerInvariant();
     }
-    static string Digest(string path) { using(var f=File.OpenRead(path)) return Hash(f); }
+    internal static string Digest(string path) { using(var f=File.OpenRead(path)) return Hash(f); }
     static void NoLinks(string path) {
         for(var d=new DirectoryInfo(path); d!=null; d=d.Parent)
             if(d.Exists) Require((d.Attributes & FileAttributes.ReparsePoint)==0);
     }
-    static string Safe(string dir,string name) {
+    internal static string Safe(string dir,string name) {
         Require(!String.IsNullOrEmpty(name) && name.Length<230);
         foreach(var part in name.Replace('\\','/').Split('/')) {
             Require(part.Length>0 && part.TrimEnd(' ','.')==part && part.IndexOfAny(Path.GetInvalidFileNameChars())<0);
@@ -40,16 +40,19 @@ class NotesSetup {
         NoLinks(Path.GetDirectoryName(path));
         return path;
     }
+    internal static void Authenticate(byte[] data, byte[] sig, string pin) {
+        using(var rsa=new RSACryptoServiceProvider(new CspParameters(24))) {
+            rsa.PersistKeyInCsp=false;
+            rsa.FromXmlString(pin);
+            Require(rsa.PublicOnly && rsa.KeySize>=3072 && rsa.VerifyData(data,"SHA256",sig));
+        }
+    }
     static Dictionary<string,object> Verify(string dir) {
         var data=File.ReadAllBytes(Path.Combine(dir,"release.json"));
         var sig=File.ReadAllBytes(Path.Combine(dir,"release.sig"));
         Require(data.Length<=32768 && sig.Length<=1024);
         using(var reader=new StreamReader(typeof(NotesSetup).Assembly.GetManifestResourceStream("publisher.xml")))
-        using(var rsa=new RSACryptoServiceProvider(new CspParameters(24))) {
-            rsa.PersistKeyInCsp=false;
-            rsa.FromXmlString(reader.ReadToEnd());
-            Require(rsa.PublicOnly && rsa.KeySize>=3072 && rsa.VerifyData(data,"SHA256",sig));
-        }
+            Authenticate(data,sig,reader.ReadToEnd());
         var m=Json.Deserialize<Dictionary<string,object>>(System.Text.Encoding.UTF8.GetString(data));
         var current=FileVersionInfo.GetVersionInfo(Path.Combine(Here,"notes.exe"));
         Require((int)m["schema"]==1 && (string)m["repo"]=="jared-dot/Luma-Notes" &&
@@ -60,7 +63,7 @@ class NotesSetup {
             new Version((string)m["version"])>new Version(current.FileMajorPart,current.FileMinorPart,current.FileBuildPart));
         return m;
     }
-    static void Extract(string dir,string stage,Dictionary<string,object> m) {
+    internal static void Extract(string dir,string stage,Dictionary<string,object> m) {
         using(var file=File.OpenRead(Path.Combine(dir,Asset))) {
             Require(file.Length==(int)m["size"] && file.Length<=536870912 && Hash(file)==(string)m["sha256"]);
             file.Position=0;
@@ -140,6 +143,7 @@ class NotesSetup {
         Link(Here,false,true);Link(Here,true,true);
         foreach(var dir in Directory.GetDirectories(Root,"Notes-*")) {
             NoLinks(dir);
+            if(!Regex.IsMatch(Path.GetFileName(dir),@"^Notes-[0-9a-f]{32}$"))continue;
             var ledger=Path.Combine(dir,".owned.json");
             if(!File.Exists(ledger))continue;
             var owned=Json.Deserialize<Dictionary<string,string>>(File.ReadAllText(ledger));
@@ -151,6 +155,13 @@ class NotesSetup {
                 }
             }
             File.Delete(ledger);
+            var journal=Path.Combine(dir,".transaction");
+            if(File.Exists(journal))File.Delete(journal);
+            foreach(var empty in owned.Keys.Select(k=>Path.GetDirectoryName(Safe(dir,k))).Distinct().Where(d=>d!=dir&&Directory.Exists(d)).OrderByDescending(d=>d.Length)){
+                NoLinks(empty);
+                if(!Directory.EnumerateFileSystemEntries(empty).Any())Directory.Delete(empty);
+            }
+            if(!Directory.EnumerateFileSystemEntries(dir).Any())Directory.Delete(dir);
         }
         Registry.CurrentUser.DeleteSubKey(Uninstall);
     }
@@ -165,8 +176,12 @@ class NotesSetup {
         bool update=args.Length==3 && args[0]=="update";
         Require(update||args.Length==0);
         NoLinks(Root);
-        if(Directory.Exists(Root)&&Directory.EnumerateFileSystemEntries(Root).Any())
-            Require(Directory.GetDirectories(Root,"Notes-*").Any(d=>File.Exists(Path.Combine(d,".owned.json"))));
+        if(Directory.Exists(Root)&&Directory.EnumerateFileSystemEntries(Root).Any()){
+            Require(File.Exists(Path.Combine(Root,".notes-root")));
+        } else {
+            Directory.CreateDirectory(Root);
+            using(File.Open(Path.Combine(Root,".notes-root"),FileMode.CreateNew)){}
+        }
         if(!update && MessageBox.Show("Install Notes for this user?","Notes",MessageBoxButtons.YesNo)!=DialogResult.Yes)return 0;
         var stage=Path.Combine(Root,"Notes-"+Guid.NewGuid().ToString("N"));
         Require(!Directory.Exists(stage));
@@ -176,7 +191,16 @@ class NotesSetup {
             Extract(args[1],stage,m);
         } else {
             Require(!Root.StartsWith(Here+"\\",StringComparison.OrdinalIgnoreCase));
-            var files=Files(Here).ToList();
+            // The portable folder may also contain user documents. Copy
+            // only the build inventory and its release evidence.
+            var evidence=Path.Combine(Here,"release-evidence");
+            var inventory=Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(evidence,"windows-file-manifest.json")));
+            var files=Files(evidence).ToList();
+            foreach(Dictionary<string,object> item in (object[])inventory["files"]){
+                var path=Safe(Here,(string)item["path"]);
+                Require(Digest(path)==(string)item["sha256"]);
+                files.Add(path);
+            }
             Directory.CreateDirectory(stage);
             foreach(var f in files) {
                 var path=Safe(stage,f.Substring(Here.Length+1));
@@ -194,7 +218,7 @@ class NotesSetup {
         }
         var hashes=Files(stage).ToDictionary(p=>p.Substring(stage.Length+1),Digest);
         File.WriteAllText(Path.Combine(stage,".owned.json"),Json.Serialize(hashes));
-        bool desktop=update?(int)Registry.GetValue(@"HKEY_CURRENT_USER\"+Uninstall,"DesktopShortcut",0)==1:
+        bool desktop=update?Convert.ToInt32(Registry.GetValue(@"HKEY_CURRENT_USER\"+Uninstall,"DesktopShortcut",0))==1:
             MessageBox.Show("Create desktop shortcut?","Notes",MessageBoxButtons.YesNo)==DialogResult.Yes;
         Journal(stage,"prepared\n"+old);
         if(update){

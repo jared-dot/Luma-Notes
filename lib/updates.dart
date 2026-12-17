@@ -103,6 +103,7 @@ class Updates extends ChangeNotifier {
   double? progress;
   String get helper =>
       File(Platform.resolvedExecutable).parent.path + '/NotesSetup.exe';
+  bool get supported => Platform.isAndroid || Platform.isWindows;
   bool get auto => v.preferences['updates.auto'] != false;
   int get time => DateTime.now().millisecondsSinceEpoch;
   int get last => v.preferences['updates.success'] ?? 0;
@@ -228,7 +229,14 @@ class Updates extends ChangeNotifier {
     if (busy ||
         (!manual && (!auto || time < (v.preferences['updates.next'] ?? 0))))
       return;
-    if (!Platform.isAndroid && !Platform.isWindows) return;
+    if (!supported) return;
+    if (time < (v.preferences['updates.retryAfter'] ?? 0)) {
+      if (manual)
+        report(
+          'Rate limited. Retry after ${DateTime.fromMillisecondsSinceEpoch(v.preferences["updates.retryAfter"])}.',
+        );
+      return;
+    }
     busy = true;
     canceled = false;
     report('Checking…');
@@ -272,18 +280,26 @@ class Updates extends ChangeNotifier {
             /* Fall back to exponential retry. */
           }
         }
-        if (res.statusCode == 403 || res.statusCode == 429)
-          retry = max(retry, 3600);
+        if (res.statusCode == 403 || res.statusCode == 429) {
+          final reset = int.tryParse(
+            res.headers.value('x-ratelimit-reset') ?? '',
+          );
+          retry = max(retry, reset == null ? 3600 : reset - time ~/ 1000);
+        }
+        if (retry > 0) save('retryAfter', time + retry * 1000);
         throw const HttpException('Unavailable');
       }
       final r = release!;
-      available = '';
-      asset = null;
-      manifest = null;
       final version = (r['tag_name'] as String).substring(1);
       if (compareVersions(version, installed) > 0) {
         final win = Platform.isWindows;
         final a = ReleaseAsset(r, win ? windowsAsset : androidAsset);
+        if (win &&
+            !(r['assets'] as List).any(
+              (item) => item['name'] == 'Notes-windows.sig',
+            )) {
+          throw const FormatException('Missing Windows manifest signature');
+        }
         final dir = await directory();
         final metadata = File('${dir.path}/release.json');
         await download(

@@ -9,7 +9,9 @@ class _Group {
   _Group(this.rows, this.index);
   final List<_Paragraph> rows;
   final int index;
-  int get count => rows.where(_done).length;
+  int? total;
+  late final int localCount = rows.where(_done).length;
+  int get count => total ?? localCount;
   int after(int i) {
     var j = i + 1;
     while (j < rows.length && _depth(rows[j]) > _depth(rows[i])) {
@@ -44,7 +46,7 @@ class _Group {
 typedef _Handle = ({Rect rect, _Group group, _Paragraph row, bool disclosure});
 
 extension _ChecklistControls on _SpatialPageEditorState {
-  String keyFor(_Group g) => '${widget.taskKey}-${g.index}';
+  String keyFor(_Group g) => '${widget.taskKey}-${widget.groupBase + g.index}';
   bool pref(String key) => widget.preferences?[key] == true;
   void preference(String key, bool value) {
     widget.savePreference?.call(key, value);
@@ -78,66 +80,25 @@ extension _ChecklistControls on _SpatialPageEditorState {
     final group = h.group, rows = group.rows, row = h.row;
     final i = rows.indexOf(row);
     if (i < 0 || !identical(render?.flow?.groups[row], group)) return;
-    final source = qController.document.toDelta();
-    final result = Delta();
-    final order = [...rows];
-    var caret = row.start;
-    if (target != null) {
-      final j = rows.indexOf(target), end = group.after(i);
-      if (j < 0 || j >= i && j < end || _depth(target) != _depth(row)) return;
-      if (rows
-          .getRange(math.min(i, j), math.max(i, j))
-          .any((e) => _depth(e) < _depth(row)))
-        return;
-      final dest = j < i ? j : group.after(j) - (end - i);
-      order
-        ..removeRange(i, end)
-        ..insertAll(dest, rows.sublist(i, end));
+    if (widget.flowTask?.call(action, row.start, target?.start) == true) return;
+    if (action == 'toggle') {
+      final change = Delta()
+        ..retain(row.end)
+        ..retain(1, {'list': _done(row) ? 'unchecked' : 'checked'});
+      qController.compose(change, qController.selection, q.ChangeSource.local);
+      return;
     }
-    void blank() {
-      caret =
-          rows.first.start +
-          result.toList().fold<int>(0, (n, op) => n + op.length!);
-      result.insert('\n', {'list': 'unchecked'});
-    }
-
-    if (action == 'add' && pref('tasksTop')) blank();
-    var removedDepth = 0;
-    final removed = <int>[];
-    for (final p in order) {
-      removed.removeWhere((depth) => depth >= _depth(p));
-      if (action == 'delete' && _done(p)) {
-        removed.add(_depth(p));
-        continue;
-      }
-      if (identical(p, row))
-        caret =
-            rows.first.start +
-            result.toList().fold<int>(0, (n, op) => n + op.length!);
-      for (final op in source.slice(p.start, p.end).toList()) {
-        result.insert(op.data, op.attributes);
-      }
-      final attrs = Map<String, dynamic>.from(p.attributes);
-      if (action == 'reset' || action == 'toggle' && identical(p, row)) {
-        attrs['list'] = action == 'reset' || _done(p) ? 'unchecked' : 'checked';
-      }
-      removedDepth = removed.length;
-      var depth = _depth(p) - removedDepth;
-      if ((action == 'indent' || action == 'outdent') &&
-          p.start >= row.start &&
-          p.start < rows[group.after(i) - 1].end + 1) {
-        depth += action == 'indent' ? 1 : -1;
-      }
-      if (depth <= 0) {
-        attrs.remove('indent');
-      } else {
-        attrs['indent'] = depth;
-      }
-      result.insert('\n', attrs);
-    }
-    if (action == 'add' && !pref('tasksTop')) blank();
-    if (result.isEmpty && rows.last.end == qController.document.length - 1)
-      result.insert('\n');
+    final edit = _rewrite(
+      qController.document.toDelta(),
+      qController.document.length,
+      group,
+      row,
+      action,
+      pref('tasksTop'),
+      target,
+    );
+    if (edit == null) return;
+    final (result, caret) = edit;
     commitTasks(group, result, caret);
     if (action == 'add') widget.focus.requestFocus();
   }
@@ -269,4 +230,161 @@ extension _ChecklistControls on _SpatialPageEditorState {
       ),
     );
   }
+}
+
+(Delta, int)? _rewrite(
+  Delta source,
+  int length,
+  _Group group,
+  _Paragraph row,
+  String action,
+  bool top,
+  _Paragraph? target,
+) {
+  final rows = group.rows, i = rows.indexOf(row);
+
+  final result = Delta();
+  final order = [...rows];
+  var caret = row.start;
+  if (target != null) {
+    final j = rows.indexOf(target), end = group.after(i);
+    if (j < 0 || j >= i && j < end || _depth(target) != _depth(row))
+      return null;
+    if (rows
+        .getRange(math.min(i, j), math.max(i, j))
+        .any((e) => _depth(e) < _depth(row)))
+      return null;
+    final dest = j < i ? j : group.after(j) - (end - i);
+    order
+      ..removeRange(i, end)
+      ..insertAll(dest, rows.sublist(i, end));
+  }
+  void blank() {
+    caret =
+        rows.first.start +
+        result.toList().fold<int>(0, (n, op) => n + op.length!);
+    result.insert('\n', {'list': 'unchecked'});
+  }
+
+  if (action == 'add' && top) blank();
+  var removedDepth = 0;
+  final removed = <int>[];
+  for (final p in order) {
+    removed.removeWhere((depth) => depth >= _depth(p));
+    if (action == 'delete' && _done(p)) {
+      removed.add(_depth(p));
+      continue;
+    }
+    if (identical(p, row))
+      caret =
+          rows.first.start +
+          result.toList().fold<int>(0, (n, op) => n + op.length!);
+    for (final op in source.slice(p.start, p.end).toList()) {
+      result.insert(op.data, op.attributes);
+    }
+    final attrs = Map<String, dynamic>.from(p.attributes);
+    if (action == 'reset' || action == 'toggle' && identical(p, row)) {
+      attrs['list'] = action == 'reset' || _done(p) ? 'unchecked' : 'checked';
+    }
+    removedDepth = removed.length;
+    var depth = _depth(p) - removedDepth;
+    if ((action == 'indent' || action == 'outdent') &&
+        p.start >= row.start &&
+        p.start < rows[group.after(i) - 1].end + 1) {
+      depth += action == 'indent' ? 1 : -1;
+    }
+    if (depth <= 0) {
+      attrs.remove('indent');
+    } else {
+      attrs['indent'] = depth;
+    }
+    result.insert('\n', attrs);
+  }
+  if (action == 'add' && !top) blank();
+  if (result.isEmpty && rows.last.end == length - 1) result.insert('\n');
+
+  return (result, caret);
+}
+
+/// Operate on the joined flow, before the existing paginator redistributes
+/// its rich runs. Synthetic page terminators never become tasks.
+int? editFlowChecklist(
+  List stream,
+  int offset,
+  String action,
+  bool top, {
+  int? destination,
+}) {
+  final layout = SpatialTextLayout(
+    stream,
+    const TextStyle(),
+    TextDirection.ltr,
+  );
+  final rows = layout.paragraphs;
+  int locate(int n) => rows.indexWhere((p) => p.start <= n && n <= p.end);
+  final index = locate(offset);
+  if (index < 0 || !_task(rows[index])) return null;
+  var first = index, end = index + 1;
+  while (first > 0 &&
+      _task(rows[first - 1]) &&
+      rows[first - 1].end + 1 == rows[first].start) {
+    first--;
+  }
+  while (end < rows.length &&
+      _task(rows[end]) &&
+      rows[end - 1].end + 1 == rows[end].start) {
+    end++;
+  }
+  final g = _Group(rows.sublist(first, end), 0);
+  final target = destination == null ? null : locate(destination);
+  if (target != null && (target < first || target >= end)) return null;
+  final source = Delta.fromJson(stream);
+  final edit = _rewrite(
+    source,
+    layout.text.length,
+    g,
+    rows[index],
+    action,
+    top,
+    target == null ? null : rows[target],
+  );
+  if (edit == null) return null;
+  final before = source.slice(0, g.rows.first.start),
+      after = source.slice(g.rows.last.end + 1);
+  stream
+    ..clear()
+    ..addAll(before.toJson())
+    ..addAll(edit.$1.toJson())
+    ..addAll(after.toJson());
+  return edit.$2;
+}
+
+/// Count contiguous task runs in a single physical fragment. A soft break
+/// between task rows shares a key with the next fragment.
+class ChecklistSummary {
+  ChecklistSummary(List delta, bool joined) {
+    var last = false, first = true;
+    for (final op in delta) {
+      final text = op['insert'];
+      if (text is! String) continue;
+      final list = op['attributes']?['list'];
+      for (
+        var at = text.indexOf('\n');
+        at >= 0;
+        at = text.indexOf('\n', at + 1)
+      ) {
+        final task = list == 'checked' || list == 'unchecked';
+        if (first) starts = task;
+        if (task && !last) counts.add(0);
+        if (list == 'checked' &&
+            !(joined && identical(op, delta.last) && at == text.length - 1))
+          counts.last++;
+        first = false;
+        last = task;
+      }
+    }
+    ends = last;
+  }
+  bool starts = false, ends = false;
+  final counts = <int>[];
 }
