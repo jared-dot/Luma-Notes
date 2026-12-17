@@ -369,6 +369,7 @@ class Updates extends ChangeNotifier {
     report('Preparing download…');
     File? payload;
     Process? helperProcess;
+    bool pendingWritten = false;
     try {
       final a = asset!, dir = await directory(), win = Platform.isWindows;
       payload = File('${dir.path}/${a.name}');
@@ -398,6 +399,7 @@ class Updates extends ChangeNotifier {
         return;
       }
       save('pending', manifest!['code']);
+      pendingWritten = true;
       v.flushViewWhenIdle();
       if (win) {
         final process = await Process.start(helper, [
@@ -428,6 +430,7 @@ class Updates extends ChangeNotifier {
         report('Confirm installation in Android.');
       }
     } catch (e) {
+      if (pendingWritten) save('pending', null);
       report(
         canceled
             ? 'Download canceled'

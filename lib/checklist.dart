@@ -10,6 +10,17 @@ class _Group {
   final List<_Paragraph> rows;
   final int index;
   int? total;
+  String? key;
+  late final Set<_Paragraph> completedRoots = () {
+    final roots = <_Paragraph>{};
+    for (int i = 0; i < rows.length;) {
+      final end = after(i);
+      if (rows.getRange(i, end).every(_done)) roots.add(rows[i]);
+      i = end;
+    }
+    return roots;
+  }();
+  bool completedRoot(_Paragraph p) => completedRoots.contains(p);
   late final int localCount = rows.where(_done).length;
   int get count => total ?? localCount;
   int after(int i) {
@@ -46,7 +57,8 @@ class _Group {
 typedef _Handle = ({Rect rect, _Group group, _Paragraph row, bool disclosure});
 
 extension _ChecklistControls on _SpatialPageEditorState {
-  String keyFor(_Group g) => '${widget.taskKey}-${widget.groupBase + g.index}';
+  String keyFor(_Group g) =>
+      '${widget.taskKey}-${g.key ?? widget.groupBase + g.index}';
   bool pref(String key) => widget.preferences?[key] == true;
   void preference(String key, bool value) {
     if (value && widget.focus.hasFocus) {
@@ -224,7 +236,9 @@ extension _ChecklistControls on _SpatialPageEditorState {
         GlassSettings.of(context).reduceMotion ||
         MediaQuery.disableAnimationsOf(context);
     final motion = reduced ? Duration.zero : const Duration(milliseconds: 140);
-    return Positioned.fromRect(
+    return AnimatedPositioned.fromRect(
+      duration: motion,
+      curve: Curves.easeOutCubic,
       key: ValueKey((h.row.start, h.disclosure)),
       rect: h.rect,
       child: GestureDetector(
@@ -233,7 +247,12 @@ extension _ChecklistControls on _SpatialPageEditorState {
         onLongPressStart: (d) => taskMenu(h, d.globalPosition),
         child: h.disclosure
             ? TextButton(
-                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  alignment: AlignmentDirectional.centerStart,
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 onPressed: () => preference(keyFor(g), !pref(keyFor(g))),
                 child: AnimatedSwitcher(
                   duration: motion,
@@ -264,6 +283,7 @@ extension _ChecklistControls on _SpatialPageEditorState {
                             y >= t.rect.top &&
                             y < t.rect.bottom)
                           if (dragTarget != t.row) {
+                            dragBefore = t.row.start < h.row.start;
                             dragTarget = t.row;
                             refreshTasks();
                           }
@@ -282,24 +302,49 @@ extension _ChecklistControls on _SpatialPageEditorState {
                     child: AnimatedContainer(
                       duration: motion,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(6),
+                        border: dragTarget == h.row
+                            ? Border(
+                                top: dragBefore
+                                    ? BorderSide(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.primary,
+                                        width: 2,
+                                      )
+                                    : BorderSide.none,
+                                bottom: dragBefore
+                                    ? BorderSide.none
+                                    : BorderSide(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.primary,
+                                        width: 2,
+                                      ),
+                              )
+                            : null,
                         color: dragTarget == h.row
                             ? Theme.of(context).colorScheme.primaryContainer
                             : Colors.transparent,
                       ),
-                      child: const Tooltip(
+                      child: Tooltip(
                         message: 'Drag or open checklist actions',
                         child: SizedBox(
-                          width: 24,
-                          height: 30,
-                          child: Icon(Icons.drag_indicator, size: 17),
+                          width: h.rect.width * 0.42,
+                          height: h.rect.height,
+                          child: Icon(
+                            Icons.drag_indicator,
+                            size: 14,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurface.withValues(alpha: .52),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                  SizedBox(
-                    width: 30,
+                  Expanded(
                     child: Checkbox(
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       semanticLabel: 'Checklist item',
                       value: _done(h.row),
                       onChanged: (_) => editTask(h, 'toggle'),
@@ -444,9 +489,19 @@ int? editFlowChecklist(
 class ChecklistSummary {
   ChecklistSummary(List delta, bool joined) {
     var last = false, first = true;
+    final line = StringBuffer();
+    final occurrences = <int, int>{};
+    var anchor = 0;
+    // Local view identity follows the preceding prose, so inserting or
+    // deleting an earlier group does not transfer its collapsed state.
+
     for (final op in delta) {
       final text = op['insert'];
-      if (text is! String) continue;
+      if (text is! String) {
+        line.write(lunaAnchorId(text) ?? 'object');
+        continue;
+      }
+      var from = 0;
       final list = op['attributes']?['list'];
       for (
         var at = text.indexOf('\n');
@@ -455,16 +510,35 @@ class ChecklistSummary {
       ) {
         final task = list == 'checked' || list == 'unchecked';
         if (first) starts = task;
-        if (task && !last) counts.add(0);
+        line.write(text.substring(from, at));
+        from = at + 1;
+        if (task && !last) {
+          counts.add(0);
+          final occurrence = occurrences.update(
+            anchor,
+            (n) => n + 1,
+            ifAbsent: () => 0,
+          );
+          keys.add('g$anchor.$occurrence');
+        }
+        if (!task && line.isNotEmpty) {
+          anchor = line.toString().codeUnits.fold(
+            17,
+            (a, b) => (a * 31 + b) & 0x7fffffff,
+          );
+        }
+        line.clear();
         if (list == 'checked' &&
             !(joined && identical(op, delta.last) && at == text.length - 1))
           counts.last++;
         first = false;
         last = task;
       }
+      if (from < text.length) line.write(text.substring(from));
     }
     ends = last;
   }
   bool starts = false, ends = false;
   final counts = <int>[];
+  final keys = <String>[];
 }

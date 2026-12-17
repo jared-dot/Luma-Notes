@@ -30,11 +30,13 @@ Json newNote({required String folder, required bool handwritten, int paper = 0xf
   'folder': folder, 'handwritten': handwritten, 'paper': paper, 'cover': cover??defaultAccentColor, 'coverCustom':cover!=null, 'coverStyle':'journal',
   'created': now(), 'modified': now(), 'trash': false, 'deleted': false, 'paperMode':'letter', 'pages': [newPage(paperWidth:defaultDocumentPaperWidth,paperMode:'letter')],
 };
-Json newChecklist(String folder) => newNote(folder:folder,handwritten:false)
-  ..['paperMode']='long'
-  ..['pages']=[newPage(paperWidth:defaultDocumentPaperWidth,paperMode:'long')
+// Only the local ledger of older clients can identify an untouched starter.
+bool _legacyStarter(Json r) {
+  final page=newPage(paperWidth:defaultDocumentPaperWidth,paperMode:'long')
     ..['inlineVersion']=1
-    ..['delta']=[{'insert':'\n','attributes':{'list':'unchecked'}}]];
+    ..['delta']=[{'insert':'\n','attributes':{'list':'unchecked'}}];
+  return r['title']==''&&r['paperMode']=='long'&&jsonValuesEqual(r['pages'],[page]);
+}
 
 Json newFolder(String title) => {'schema': 1, 'id': newId(), 'rev': newId(), 'kind': 'folder', 'title': title, 'modified': now(), 'deleted': false};
 Json newBoard({String folder=''}) => {'schema':1,'id':newId(),'rev':newId(),'kind':'board','title':'','folder':folder,'cover':defaultAccentColor,'coverCustom':false,'coverStyle':'journal','created':now(),'modified':now(),'trash':false,'deleted':false,'cards':[]};
@@ -140,10 +142,10 @@ class Vault extends ChangeNotifier {
   final _draftTouched=<String>{};
   bool isDraft(String id)=>_draftRevisions.containsKey(id);
   bool syncEligible(String id){if(isDraft(id))return false;final parent=records[id]?['parentBoard'];if(parent is! String)return true;final seen=<String>{id};String? current=parent;while(current!=null&&seen.add(current)){if(isDraft(current))return false;final ancestor=records[current]?['parentBoard'];current=ancestor is String?ancestor:null;}return true;}
-  void beginDraft(Json record,{bool listStarter=false}){
+  void beginDraft(Json record){
     final c=copyJson(record),id=c['id'] as String;
     if(records.containsKey(id)||base.containsKey(id)||tags.containsKey(id)||unreadableRecords.containsKey(id)||!['note','board'].contains(c['kind']))throw StateError('Cannot start draft for existing record');
-    validateRecord(c,id);if(listStarter&&c['kind']=='note'&&c['paperMode']=='long'&&jsonValuesEqual(c['pages'],newChecklist('')['pages'])&&c['title']=='')_listStarters.add(id);records[id]=c;_draftRevisions[id]=c['rev'] as String;
+    validateRecord(c,id);records[id]=c;_draftRevisions[id]=c['rev'] as String;
     _persist();
   }
   void observeDraftEdit(Json candidate){
@@ -178,7 +180,7 @@ class Vault extends ChangeNotifier {
     final r=records[id];if(r==null||r['rev']!=_draftRevisions[id])return false;
     // Preserve any draft with a relationship or unexpected content. No shared
     // content-addressed blob/page sweep on close; storage maintenance owns it.
-    if(r['kind']=='note'&&((!isEmptyUntitledNote(r)&&!(_listStarters.contains(id)&&r['title']==''&&r['paperMode']=='long'&&jsonValuesEqual(r['pages'],newChecklist('')['pages'])))||(r['pages'] as List).length!=1))return false;
+    if(r['kind']=='note'&&((!isEmptyUntitledNote(r)&&!(_listStarters.contains(id)&&_legacyStarter(r)))||(r['pages'] as List).length!=1))return false;
     if(r['kind']=='board'&&((r['cards'] as List).isNotEmpty||(r['title'] as String).isNotEmpty||r['boardFolder']==true))return false;
     if(mediaSlots(r).isNotEmpty||records.values.any((p)=>p['id']!=id&&(p['parentBoard']==id||(p['cards'] as List? ?? const []).any((c)=>c is Map&&c['target']==id))))return false;
     final rev=_draftRevisions.remove(id)!;records.remove(id);

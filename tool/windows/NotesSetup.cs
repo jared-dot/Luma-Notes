@@ -38,6 +38,8 @@ class NotesSetup {
         string path=Path.GetFullPath(Path.Combine(dir,name));
         Require(path.StartsWith(dir+"\\",StringComparison.OrdinalIgnoreCase));
         NoLinks(Path.GetDirectoryName(path));
+        if(File.Exists(path)||Directory.Exists(path))
+            Require((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0);
         return path;
     }
     internal static void Authenticate(byte[] data, byte[] sig, string pin) {
@@ -144,7 +146,7 @@ class NotesSetup {
         foreach(var dir in Directory.GetDirectories(Root,"Notes-*")) {
             NoLinks(dir);
             if(!Regex.IsMatch(Path.GetFileName(dir),@"^Notes-[0-9a-f]{32}$"))continue;
-            var ledger=Path.Combine(dir,".owned.json");
+            var ledger=Safe(dir,".owned.json");
             if(!File.Exists(ledger))continue;
             var owned=Json.Deserialize<Dictionary<string,string>>(File.ReadAllText(ledger));
             foreach(var item in owned) {
@@ -155,7 +157,7 @@ class NotesSetup {
                 }
             }
             File.Delete(ledger);
-            var journal=Path.Combine(dir,".transaction");
+            var journal=Safe(dir,".transaction");
             if(File.Exists(journal))File.Delete(journal);
             foreach(var empty in owned.Keys.Select(k=>Path.GetDirectoryName(Safe(dir,k))).Distinct().Where(d=>d!=dir&&Directory.Exists(d)).OrderByDescending(d=>d.Length)){
                 NoLinks(empty);

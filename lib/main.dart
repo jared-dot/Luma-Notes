@@ -159,15 +159,9 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
     if(!mounted)return;
     final folder=validId(filter)?filter:'';
     final board=filter=='boards'||filter.startsWith('board:');
-    final list=board?false:await showDialog<bool>(context:context,builder:(c)=>LunaAlertDialog(
-      title:const Text('New document'),content:Column(mainAxisSize:MainAxisSize.min,children:[
-        ListTile(leading:const Icon(Icons.description_outlined),title:const Text('Note'),onTap:()=>Navigator.pop(c,false)),
-        ListTile(leading:const Icon(Icons.checklist),title:const Text('List'),subtitle:const Text('Long paper'),onTap:()=>Navigator.pop(c,true)),
-      ])));
-    if(!mounted||list==null)return;
-    final r=board?newBoard():list?newChecklist(folder):newNote(folder:folder,handwritten:false);
+    final r=board?newBoard():newNote(folder:folder,handwritten:false);
     if(filter.startsWith('board:'))r['parentBoard']=filter.substring(6);
-    v.beginDraft(r,listStarter:list);
+    v.beginDraft(r);
     await open(v.records[r['id']]!);
   }
   void finishLocalDraft(String id){

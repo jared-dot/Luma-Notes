@@ -36,9 +36,9 @@ Type, sketch, format and bring images and tables together in the same notebook.
 
 ## Make a list. Keep the whole note.
 
-Start on Long paper or add a checklist beside your ideas. Fold away what’s done.
+Tap Checklist in the text toolbar to add tasks beside your ideas. Fold away what’s done.
 
-<img src="assets/readme/gifs/checklists.gif" width="49%" alt="List opens a regular note on Long paper. A checked item moves below the others and folds away." /> <img src="assets/readme/gifs/updates.gif" width="49%" alt="Example update offer with a download that starts after consent." />
+<img src="assets/readme/gifs/checklists.gif" width="49%" alt="A checklist inside an ordinary note. A checked item moves below the remaining tasks and folds away." /> <img src="assets/readme/gifs/updates.gif" width="49%" alt="Example update offer with a download that starts after consent." />
 
 Check for updates from Settings. Choose when to download.
 

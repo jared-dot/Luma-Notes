@@ -181,6 +181,15 @@ class SpatialTextLayout {
     final view=delta.isEmpty?null:delta.first['_view'] as Map?;
     final orderedRows=<_Paragraph>[];
     var groupIndex=0;
+    final before=<_Paragraph,_Group>{},after=<_Paragraph,_Group>{};
+    final rtl=direction==TextDirection.rtl;
+    void disclosure(_Group g,_Paragraph p){
+      final w=math.min(width,146.0);
+      final x=rtl?math.max(0.0,width-w-12):math.min(12.0,width-w);
+      while(objects.any((o)=>o.overlaps(Rect.fromLTWH(x,y,w,28)))){y+=14;}
+      if(view!=null)handles.add((rect:Rect.fromLTWH(x,y,w,28),group:g,row:p,disclosure:true));
+      y+=28;
+    }
     for(var i=0;i<paragraphs.length;){
       if(!_task(paragraphs[i])){orderedRows.add(paragraphs[i++]);continue;}
       final start=i;
@@ -189,56 +198,75 @@ class SpatialTextLayout {
       final g=_Group(paragraphs.sublist(start,i),groupIndex++);
       final totals=view?['totals'] as List?;
       if(totals!=null&&g.index<totals.length)g.total=totals[g.index] as int;
+      final keys=view?['keys'] as List?;
+      if(keys!=null&&g.index<keys.length)g.key=keys[g.index] as String;
       for(final p in g.rows){groups[p]=g;}
       final hide=view?['${g.index}']==true;
-      final visible=g.visible(0,g.rows.length,view!=null&&view['keep']!=true,hide).toList();
+      final keep=view?['keep']==true;
+      final visible=g.visible(0,g.rows.length,view!=null&&!keep,hide).toList();
       if(hide)hiddenTasks.addAll(g.rows.toSet().difference(visible.toSet()));
+      final owners=view?['owners'] as List?;
+      if(g.count>0&&(owners==null||g.index>=owners.length||owners[g.index]==true)){
+        // The divider belongs to the completed subtree, never to the
+        // pending parent of a checked subtask.
+        final completed=keep||hide?null:visible.where(g.completedRoot).firstOrNull;
+        if(completed!=null){before[completed]=g;}
+        else if(visible.isEmpty){before[g.rows.first]=g;}
+        else{after[visible.last]=g;}
+      }
       if(visible.isEmpty)visible.add(g.rows.first);
       orderedRows.addAll(visible);
     }
-    _Group? previous;
     for(final p in orderedRows) {
       final group=groups[p];
-      if(group!=null&&previous!=group&&group.count>0){
-        while(objects.any((o)=>o.overlaps(Rect.fromLTWH(0,y,150,30)))){y+=30;}
-        if(view!=null)handles.add((rect:Rect.fromLTWH(0,y,150,30),group:group,row:p,disclosure:true));
-        y+=30;
-      }
-      previous=group;
-      if(group!=null&&view?['${group.index}']==true&&group.localCount==group.rows.length)continue;
+      if(before.containsKey(p))disclosure(before[p]!,p);
+      if(hiddenTasks.contains(p))continue;
       final continuation=continuesParagraph&&identical(p,paragraphs.first);
       final list=p.attributes['list'];
       if(list=='ordered'){ordered++;}else{ordered=0;}
       final paragraphStyle=_style(base,const {},p.attributes);
       final mark=list=='ordered'?'$ordered.':list=='checked'?'☑':list=='unchecked'?'☐':'•';
       var markerWidth=0.0;
-      if(list!=null){final markerSize=TextPainter(text:TextSpan(text:mark,style:paragraphStyle),textDirection:direction)..layout();markerWidth=markerSize.width;markerSize.dispose();}
-      final indent=((p.attributes['indent'] as num? ?? 0).toDouble()*20+(group!=null?56:list!=null?math.max(24.0,markerWidth+8):0)+(p.attributes['blockquote']==true?16:0)).clamp(0.0,math.max(0.0,width-30)).toDouble();
-      void addMarker(double left,double y,double rowHeight){
-        if(list==null||continuation)return;
+      if(list!=null&&group==null){final markerSize=TextPainter(text:TextSpan(text:mark,style:paragraphStyle),textDirection:direction)..layout();markerWidth=markerSize.width;markerSize.dispose();}
+      final depth=(p.attributes['indent'] as num? ?? 0).toDouble();
+      final gutter=group==null?0.0:math.min(42.0,math.max(0.0,width-18));
+      final indent=(depth*(group==null?20:14)+(group!=null?gutter:list!=null?math.max(24.0,markerWidth+8):0)+(p.attributes['blockquote']==true?16:0)).clamp(0.0,math.max(gutter,width-30)).toDouble();
+      late double rowHeight;var first=true;
+      void placeLine(int start,int end,double left,TextPainter line){
+        final metrics=group==null?null:line.computeLineMetrics().firstOrNull;
+        final lineHeight=metrics?.height??line.height;
+        final top=group==null?y:y+math.max(0.0,(rowHeight-lineHeight)/2);
+        fragments.add(SpatialTextFragment(start,end,Offset(left,top),line));
+        if(!first||list==null||continuation)return;
         if(group!=null&&view!=null){
-          handles.add((rect:Rect.fromLTWH(left-56,y,54,30),group:group,row:p,disclosure:false));
+          final center=top+(metrics==null?lineHeight/2:metrics.baseline+(metrics.descent-metrics.ascent)/2);
+          final edge=rtl?left+line.width:left;
+          final hitHeight=math.min(rowHeight+2,math.max(30.0,lineHeight));
+          handles.add((rect:Rect.fromLTWH(rtl?edge:edge-gutter,center-hitHeight/2,gutter,hitHeight),group:group,row:p,disclosure:false));
           return;
         }
         final mp=TextPainter(text:TextSpan(text:mark,style:paragraphStyle),textDirection:direction)..layout();
-        if(left>=mp.width+4&&!objects.any((r)=>r.inflate(5).overlaps(Rect.fromLTWH(left-mp.width-4,y,mp.width,rowHeight))))markers.add((Offset(left-mp.width-4,y),mp));else mp.dispose();
+        final mx=rtl&&group!=null?left+line.width+4:left-mp.width-4;
+        final my=group!=null?top+(lineHeight-mp.height)/2:y;
+        if(mx>=0&&mx+mp.width<=width&&!objects.any((r)=>r.inflate(5).overlaps(Rect.fromLTWH(mx,my,mp.width,mp.height))))markers.add((Offset(mx,my),mp));else mp.dispose();
       }
-      var rowHeight=(paragraphStyle.fontSize??16.0)*(paragraphStyle.height??1.25)+4;
+      rowHeight=(paragraphStyle.fontSize??16.0)*(paragraphStyle.height??1.25)+4;
       for(final r in runs){if(r.start<p.end&&r.end>p.start){final s=_style(base,r.attributes,p.attributes);rowHeight=math.max(rowHeight,(s.fontSize??16.0)*(s.height??1.25)+4);}}
-      if(group!=null)rowHeight=math.max(30,rowHeight);
-      final align=switch(p.attributes['align']){'center'=>TextAlign.center,'right'=>TextAlign.right,'justify'=>TextAlign.justify,_=>TextAlign.left};
-      var at=p.start,first=true,placedEmpty=false;
+      if(group!=null)rowHeight=math.max(28,rowHeight);
+      final align=switch(p.attributes['align']){'center'=>TextAlign.center,'right'=>TextAlign.right,'justify'=>TextAlign.justify,_=>rtl&&group!=null?TextAlign.right:TextAlign.left};
+      var at=p.start,placedEmpty=false;
       do {
         if(maxHeight!=null&&y>=maxHeight){height=y;overflowOffset=at;return;}
         final slots=spatialSlots(width,y,rowHeight,objects);
         var progressed=false;
         for(final slot in (direction==TextDirection.rtl?slots.reversed:slots)){
-          final left=math.max(slot.left+(group==null?0:56),indent);
-          final available=slot.right-left;
+          final rightGutter=rtl&&group!=null;
+          final left=rightGutter?slot.left:math.max(slot.left+gutter,indent);
+          final available=(rightGutter?math.min(width-indent,slot.right-gutter):slot.right)-left;
           final obstructed=slot.left>.01||slot.right<width-.01;
           // Do not force paragraphs into slivers beside an attachment.
           if(available<12||(obstructed&&available<math.min(width*.30,rowHeight*3)))continue;
-          if(at==p.end){final empty=painter(at,at,p.attributes,available,single:true);fragments.add(SpatialTextFragment(at,at,Offset(left,y),empty));if(first)addMarker(left,y,rowHeight);first=false;progressed=true;placedEmpty=true;break;}
+          if(at==p.end){final empty=painter(at,at,p.attributes,available,single:true);placeLine(at,at,left,empty);first=false;progressed=true;placedEmpty=true;break;}
           // Limit lookahead on very long paragraphs, avoiding a quadratic
           // full-paragraph reshape for every single line.
           var limit=math.min(p.end,at+512);
@@ -261,8 +289,7 @@ class SpatialTextLayout {
           // When a narrow slot cannot fit even its first glyph, skip it.
           final line=painter(at,at+count,p.attributes,available,single:true,align:align);
           if(line.didExceedMaxLines||line.computeLineMetrics().any((m)=>m.width>available+.5)){line.dispose();continue;}
-          fragments.add(SpatialTextFragment(at,at+count,Offset(left,y),line));
-          if(first)addMarker(left,y,rowHeight);
+          placeLine(at,at+count,left,line);
           at+=count;first=false;progressed=true;
           if(at>=p.end)break;
         }
@@ -277,6 +304,7 @@ class SpatialTextLayout {
         y+=rowHeight;
       }while(at<p.end||(p.start==p.end&&!placedEmpty));
       y+=2;
+      if(after.containsKey(p))disclosure(after[p]!,p);
     }
     height=y;
   }
@@ -424,7 +452,9 @@ bool spatialRemoveFirstListMarker(q.QuillController controller){
   final text=deltaLayoutText(controller.document.toDelta().toJson());
   final end=text.indexOf('\n');
   if(end<0)return false;
-  controller.compose(Delta()..retain(end)..retain(1,{'list':null}),selection,q.ChangeSource.local);
+  final attrs=controller.document.toDelta().slice(end,end+1).toList().first.attributes;
+  final depth=attrs?['indent'] as int? ?? 0;
+  controller.compose(Delta()..retain(end)..retain(1,depth>0?{'indent':depth==1?null:depth-1}:{'list':null}),selection,q.ChangeSource.local);
   controller.updateSelection(selection,q.ChangeSource.local);
   return true;
 }
@@ -481,7 +511,8 @@ bool spatialListKey(q.QuillController controller, String before, TextEditingValu
     return false;
   }
   if((enter&&start==end)||backspace){
-    final change=Delta()..retain(end)..retain(1,{'list':null});
+    final depth=block['indent'] as int? ?? 0;
+    final change=Delta()..retain(end)..retain(1,depth>0?{'indent':depth==1?null:depth-1}:{'list':null});
     controller.compose(change,controller.selection,q.ChangeSource.local);
     controller.updateSelection(TextSelection.collapsed(offset:at),q.ChangeSource.local);
     return true;
@@ -509,13 +540,15 @@ class _ImeScrollBoundary extends RenderProxyBox {
 /// Native keyboard/IME is retained through EditableText. Its visual layout is
 /// hidden; caret, selection and hit testing belong to the spatial renderer.
 class SpatialPageEditor extends StatefulWidget {
-  const SpatialPageEditor({super.key,this.preferences,this.taskKey,this.flowTask,this.groupBase=0,this.groupCounts,this.savePreference,required this.surfaceKey,required this.controller,required this.focus,required this.page,required this.attachment,required this.minHeight,required this.editable,required this.showCursor,this.detailScale=1,this.paintRegion,this.onTextTap,this.pasteTables,this.onMeasured,this.visibleArea,this.onDragEdge,this.onCaretVisible,this.keyboardKey,this.documentSelection,this.documentOwner=false,this.documentBounds,this.onDocumentDrag,this.onDocumentDragEnd,this.onDocumentClipboard,this.onDocumentReplace,this.orderedSeed=0,this.continuesParagraph=false});
+  const SpatialPageEditor({super.key,this.preferences,this.taskKey,this.flowTask,this.groupBase=0,this.groupCounts,this.groupOwners,this.groupKeys,this.savePreference,required this.surfaceKey,required this.controller,required this.focus,required this.page,required this.attachment,required this.minHeight,required this.editable,required this.showCursor,this.detailScale=1,this.paintRegion,this.onTextTap,this.pasteTables,this.onMeasured,this.visibleArea,this.onDragEdge,this.onCaretVisible,this.keyboardKey,this.documentSelection,this.documentOwner=false,this.documentBounds,this.onDocumentDrag,this.onDocumentDragEnd,this.onDocumentClipboard,this.onDocumentReplace,this.orderedSeed=0,this.continuesParagraph=false});
   final int orderedSeed;
   final bool continuesParagraph;
   final Map? preferences;
   final String? taskKey;
   final int groupBase;
   final List<int>? groupCounts;
+  final List<bool>? groupOwners;
+  final List<String>? groupKeys;
   final bool Function(String,int,int?)? flowTask;
   final void Function(String,dynamic)? savePreference;
   final GlobalKey surfaceKey;
@@ -548,6 +581,7 @@ class _SpatialPageEditorState extends State<SpatialPageEditor> with WidgetsBindi
   void refreshTasks()=>setState((){});
   List<_Handle> handles=[];
   _Paragraph? dragTarget;
+  bool dragBefore=false;
   final input=TextEditingController();final localKeyboardKey=GlobalKey<EditableTextState>();
   GlobalKey<EditableTextState> get keyboardKey=>widget.keyboardKey??localKeyboardKey;
   Map<String,Size>? lastMeasured;bool syncing=false,imeListGuard=false;String previous='';int? selectionAnchor;
@@ -657,9 +691,9 @@ class _SpatialPageEditorState extends State<SpatialPageEditor> with WidgetsBindi
   @override void dispose(){removeOverlay();WidgetsBinding.instance.removeObserver(this);qController.removeListener(modelChanged);widget.focus.removeListener(focusChanged);input.removeListener(push);input.dispose();super.dispose();}
   void reportMeasurement(){if(widget.onMeasured==null)return;WidgetsBinding.instance.addPostFrameCallback((_){if(!mounted)return;final r=render;if(r==null)return;final measured={for(final e in r.rects.entries)e.key:e.value.size};final old=lastMeasured;if(old!=null&&old.length==measured.length&&measured.entries.every((e)=>old[e.key]==e.value))return;lastMeasured=measured;widget.onMeasured?.call(measured);});}
   @override Widget build(BuildContext context){super.build(context);return LayoutBuilder(builder:(ctx,b){reportMeasurement();queueOverlay();final style=documentTextStyle(DefaultTextStyle.of(ctx).style.color??Theme.of(ctx).colorScheme.onSurface);final color=Theme.of(ctx).colorScheme.primary;final attrs={for(final e in qController.getSelectionStyle().attributes.entries)e.key:e.value.value};final caretStyle=widget.editable?_style(style,attrs,attrs):null;final delta=qController.document.toDelta().toJson();if(widget.preferences!=null&&delta.any((op)=>['checked','unchecked'].contains(op['attributes']?['list']))){
-      delta[0]={...delta.first,'_view':{'keep':pref('tasksKeep'),'totals':widget.groupCounts,
-        for(final e in widget.preferences!.entries)if(e.key.toString().startsWith('${widget.taskKey}-'))
-        '${(int.tryParse(e.key.toString().split('-').last)??-1)-widget.groupBase}':e.value}};
+      final keys=widget.groupKeys??ChecklistSummary(delta,false).keys;
+      delta[0]={...delta.first,'_view':{'keep':pref('tasksKeep'),'totals':widget.groupCounts,'owners':widget.groupOwners,'keys':keys,
+        for(final (i,key) in keys.indexed)'$i':pref('${widget.taskKey}-$key')}};
     }
     WidgetsBinding.instance.addPostFrameCallback((_){
       if(!mounted)return;
