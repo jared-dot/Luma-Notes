@@ -12,6 +12,9 @@ import 'package:flutter_quill/quill_delta.dart';
 import 'attachment_layout.dart';
 import 'page_flow.dart' show flowFrameRect;
 
+import 'luna_glass.dart' show LunaAlertDialog;
+part 'checklist.dart';
+
 /// Page-local coordinates in unzoomed paper units. Quill remains the durable
 /// document/formatting model; its block renderer is not used for mixed pages.
 class SpatialObject {
@@ -113,9 +116,9 @@ TextStyle _style(TextStyle base, Map a, Map block) {
   return base.copyWith(fontSize:fontSize, fontFamily:a['font'] as String?,
     fontWeight:a['bold'] == true || header > 0 ? FontWeight.bold : FontWeight.normal,
     fontStyle:a['italic'] == true ? FontStyle.italic : FontStyle.normal,
-    color:_color(a['color']) ?? (a['link'] != null ? Colors.blue : base.color),
+    color:block['list']=='checked'?base.color?.withValues(alpha:.55):_color(a['color']) ?? (a['link'] != null ? Colors.blue : base.color),
     backgroundColor:_color(a['background']), height:(double.tryParse('${block['line-height']}') ?? 1.25).clamp(.8, 3.0).toDouble(),
-    decoration:TextDecoration.combine([if(a['underline'] == true || a['link'] != null)TextDecoration.underline,if(a['strike'] == true)TextDecoration.lineThrough]));
+    decoration:TextDecoration.combine([if(a['underline'] == true || a['link'] != null)TextDecoration.underline,if(a['strike'] == true||block['list']=='checked')TextDecoration.lineThrough]));
 }
 
 class SpatialTextFragment {
@@ -164,6 +167,8 @@ class SpatialTextLayout {
   final runs=<_Run>[],paragraphs=<_Paragraph>[];
   final objectOffsets=<int>{};
   final fragments=<SpatialTextFragment>[];
+  final groups=<_Paragraph,_Group>{};
+  final handles=<_Handle>[];
   final markers=<(Offset,TextPainter)>[];
   double height=0;int? overflowOffset;
   TextSpan span(int start,int end,Map block) => TextSpan(style:_style(base,const {},block),children:[for(final r in runs)if(r.start<end&&r.end>start)TextSpan(text:text.substring(math.max(start,r.start),math.min(end,r.end)),style:_style(base,r.attributes,block))]);
@@ -171,7 +176,32 @@ class SpatialTextLayout {
   void layout(double width,List<Rect> objects,{double? maxHeight}) {
     dispose();overflowOffset=null;
     var y=0.0, ordered=orderedSeed;
-    for(final p in paragraphs) {
+    groups.clear();handles.clear();
+    final view=delta.isEmpty?null:delta.first['_view'] as Map?;
+    final orderedRows=<_Paragraph>[];
+    var groupIndex=0;
+    for(var i=0;i<paragraphs.length;){
+      if(!_task(paragraphs[i])){orderedRows.add(paragraphs[i++]);continue;}
+      final start=i;
+      while(i<paragraphs.length&&_task(paragraphs[i])&&
+        (i==start||paragraphs[i-1].end+1==paragraphs[i].start)){i++;}
+      final g=_Group(paragraphs.sublist(start,i),groupIndex++);
+      for(final p in g.rows){groups[p]=g;}
+      final hide=view?['${g.index}']==true;
+      final visible=g.visible(0,g.rows.length,view!=null&&view['keep']!=true,hide).toList();
+      if(visible.isEmpty)visible.add(g.rows.first);
+      orderedRows.addAll(visible);
+    }
+    _Group? previous;
+    for(final p in orderedRows) {
+      final group=groups[p];
+      if(group!=null&&previous!=group&&group.count>0&&view!=null){
+        while(objects.any((o)=>o.overlaps(Rect.fromLTWH(0,y,150,30)))){y+=30;}
+        handles.add((rect:Rect.fromLTWH(0,y,150,30),group:group,row:p,disclosure:true));
+        y+=30;
+      }
+      previous=group;
+      if(group!=null&&view?['${group.index}']==true&&group.rows.every(_done))continue;
       final continuation=continuesParagraph&&identical(p,paragraphs.first);
       final list=p.attributes['list'];
       if(list=='ordered'){ordered++;}else{ordered=0;}
@@ -179,14 +209,19 @@ class SpatialTextLayout {
       final mark=list=='ordered'?'$ordered.':list=='checked'?'☑':list=='unchecked'?'☐':'•';
       var markerWidth=0.0;
       if(list!=null){final markerSize=TextPainter(text:TextSpan(text:mark,style:paragraphStyle),textDirection:direction)..layout();markerWidth=markerSize.width;markerSize.dispose();}
-      final indent=((p.attributes['indent'] as num? ?? 0).toDouble()*20+(list!=null?math.max(24.0,markerWidth+8):0)+(p.attributes['blockquote']==true?16:0)).clamp(0.0,math.max(0.0,width-30)).toDouble();
+      final indent=((p.attributes['indent'] as num? ?? 0).toDouble()*20+(group!=null?56:list!=null?math.max(24.0,markerWidth+8):0)+(p.attributes['blockquote']==true?16:0)).clamp(0.0,math.max(0.0,width-30)).toDouble();
       void addMarker(double left,double y,double rowHeight){
         if(list==null||continuation)return;
+        if(group!=null&&view!=null){
+          handles.add((rect:Rect.fromLTWH(left-56,y,54,30),group:group,row:p,disclosure:false));
+          return;
+        }
         final mp=TextPainter(text:TextSpan(text:mark,style:paragraphStyle),textDirection:direction)..layout();
         if(left>=mp.width+4&&!objects.any((r)=>r.inflate(5).overlaps(Rect.fromLTWH(left-mp.width-4,y,mp.width,rowHeight))))markers.add((Offset(left-mp.width-4,y),mp));else mp.dispose();
       }
       var rowHeight=(paragraphStyle.fontSize??16.0)*(paragraphStyle.height??1.25)+4;
       for(final r in runs){if(r.start<p.end&&r.end>p.start){final s=_style(base,r.attributes,p.attributes);rowHeight=math.max(rowHeight,(s.fontSize??16.0)*(s.height??1.25)+4);}}
+      if(group!=null)rowHeight=math.max(30,rowHeight);
       final align=switch(p.attributes['align']){'center'=>TextAlign.center,'right'=>TextAlign.right,'justify'=>TextAlign.justify,_=>TextAlign.left};
       var at=p.start,first=true,placedEmpty=false;
       do {
@@ -194,7 +229,7 @@ class SpatialTextLayout {
         final slots=spatialSlots(width,y,rowHeight,objects);
         var progressed=false;
         for(final slot in (direction==TextDirection.rtl?slots.reversed:slots)){
-          final left=math.max(slot.left,indent);
+          final left=math.max(slot.left+(group==null?0:56),indent);
           final available=slot.right-left;
           final obstructed=slot.left>.01||slot.right<width-.01;
           // Do not force paragraphs into slivers beside an attachment.
@@ -470,9 +505,12 @@ class _ImeScrollBoundary extends RenderProxyBox {
 /// Native keyboard/IME is retained through EditableText. Its visual layout is
 /// hidden; caret, selection and hit testing belong to the spatial renderer.
 class SpatialPageEditor extends StatefulWidget {
-  const SpatialPageEditor({super.key,required this.surfaceKey,required this.controller,required this.focus,required this.page,required this.attachment,required this.minHeight,required this.editable,required this.showCursor,this.detailScale=1,this.paintRegion,this.onTextTap,this.pasteTables,this.onMeasured,this.visibleArea,this.onDragEdge,this.onCaretVisible,this.keyboardKey,this.documentSelection,this.documentOwner=false,this.documentBounds,this.onDocumentDrag,this.onDocumentDragEnd,this.onDocumentClipboard,this.onDocumentReplace,this.orderedSeed=0,this.continuesParagraph=false});
+  const SpatialPageEditor({super.key,this.preferences,this.taskKey,this.savePreference,required this.surfaceKey,required this.controller,required this.focus,required this.page,required this.attachment,required this.minHeight,required this.editable,required this.showCursor,this.detailScale=1,this.paintRegion,this.onTextTap,this.pasteTables,this.onMeasured,this.visibleArea,this.onDragEdge,this.onCaretVisible,this.keyboardKey,this.documentSelection,this.documentOwner=false,this.documentBounds,this.onDocumentDrag,this.onDocumentDragEnd,this.onDocumentClipboard,this.onDocumentReplace,this.orderedSeed=0,this.continuesParagraph=false});
   final int orderedSeed;
   final bool continuesParagraph;
+  final Map? preferences;
+  final String? taskKey;
+  final void Function(String,dynamic)? savePreference;
   final GlobalKey surfaceKey;
   final GlobalKey<EditableTextState>? keyboardKey;
   final q.QuillController controller;
@@ -500,6 +538,9 @@ class SpatialPageEditor extends StatefulWidget {
 }
 class _SpatialPageEditorState extends State<SpatialPageEditor> with WidgetsBindingObserver,AutomaticKeepAliveClientMixin<SpatialPageEditor>{
   @override bool get wantKeepAlive=>widget.documentOwner||widget.focus.hasFocus;
+  void refreshTasks()=>setState((){});
+  List<_Handle> handles=[];
+  _Paragraph? dragTarget;
   final input=TextEditingController();final localKeyboardKey=GlobalKey<EditableTextState>();
   GlobalKey<EditableTextState> get keyboardKey=>widget.keyboardKey??localKeyboardKey;
   Map<String,Size>? lastMeasured;bool syncing=false,imeListGuard=false;String previous='';int? selectionAnchor;
@@ -598,7 +639,15 @@ class _SpatialPageEditorState extends State<SpatialPageEditor> with WidgetsBindi
   },child:child):child;
   @override void dispose(){removeOverlay();WidgetsBinding.instance.removeObserver(this);qController.removeListener(modelChanged);widget.focus.removeListener(focusChanged);input.removeListener(push);input.dispose();super.dispose();}
   void reportMeasurement(){if(widget.onMeasured==null)return;WidgetsBinding.instance.addPostFrameCallback((_){if(!mounted)return;final r=render;if(r==null)return;final measured={for(final e in r.rects.entries)e.key:e.value.size};final old=lastMeasured;if(old!=null&&old.length==measured.length&&measured.entries.every((e)=>old[e.key]==e.value))return;lastMeasured=measured;widget.onMeasured?.call(measured);});}
-  @override Widget build(BuildContext context){super.build(context);return LayoutBuilder(builder:(ctx,b){reportMeasurement();queueOverlay();final style=documentTextStyle(DefaultTextStyle.of(ctx).style.color??Theme.of(ctx).colorScheme.onSurface);final color=Theme.of(ctx).colorScheme.primary;final attrs={for(final e in qController.getSelectionStyle().attributes.entries)e.key:e.value.value};final caretStyle=widget.editable?_style(style,attrs,attrs):null;final delta=qController.document.toDelta().toJson();final objects=spatialObjects(widget.page,delta);return Stack(children:[GestureDetector(behavior:HitTestBehavior.translucent,onTapUp:widget.editable?(d)=>selectAt(d.globalPosition):null,onLongPressStart:widget.editable?(d)=>menu(d.globalPosition):null,onLongPressMoveUpdate:widget.editable?(d){selectAt(d.globalPosition,extend:true);if(!widget.documentOwner)widget.onDragEdge?.call(d.globalPosition);}:null,onLongPressEnd:widget.editable?(d)=>clipboardMenu(d.globalPosition):null,onLongPressCancel:widget.editable?(){widget.onDocumentDragEnd?.call();selectionAnchor=null;}:null,onSecondaryTapUp:widget.editable?(d){if(Platform.isWindows){secondaryMenu(d.globalPosition);}else{menu(d.globalPosition);clipboardMenu(d.globalPosition);}}:null,child:GestureDetector(supportedDevices:const {PointerDeviceKind.mouse},behavior:HitTestBehavior.deferToChild,onPanStart:widget.editable?(d){final r=render;if(r==null||r.hitsObject(r.globalToLocal(d.globalPosition)))return;selectAt(d.globalPosition);selectionAnchor=qController.selection.extentOffset;}:null,onPanUpdate:widget.editable?(d){if(selectionAnchor!=null){selectAt(d.globalPosition,extend:true);if(!widget.documentOwner)widget.onDragEdge?.call(d.globalPosition);}}:null,onPanEnd:widget.editable?(_){widget.onDocumentDragEnd?.call();selectionAnchor=null;menuVisible=!Platform.isWindows;queueOverlay();}:null,onPanCancel:(){widget.onDocumentDragEnd?.call();selectionAnchor=null;},child:ClipRect(child:_SpatialCanvas(key:widget.surfaceKey,delta:delta,objects:objects,style:style,direction:Directionality.of(ctx),selection:widget.editable?(widget.documentSelection??qController.selection):const TextSelection.collapsed(offset:-1),showCursor:widget.editable&&widget.showCursor&&widget.focus.hasFocus&&widget.documentSelection==null,cursorColor:color,caretStyle:caretStyle,minHeight:widget.minHeight,detailScale:widget.detailScale,paintRegion:widget.paintRegion,orderedSeed:widget.orderedSeed,continuesParagraph:widget.continuesParagraph,children:[for(final object in objects)KeyedSubtree(key:ValueKey(object.id),child:_FitSpatialFrame(maxHeight:widget.minHeight,child:widget.attachment(object.id,b.maxWidth)))])))),if(widget.editable)Positioned(top:0,left:0,width:math.min(200.0,b.maxWidth),height:24,child:IgnorePointer(child:ExcludeSemantics(child:Opacity(opacity:0,child:_KeepImeScrollLocal(child:clipboardKeys(EditableText(key:keyboardKey,controller:input,focusNode:widget.focus,style:style,cursorColor:color,backgroundCursorColor:Colors.transparent,keyboardType:TextInputType.multiline,maxLines:null,showCursor:false,enableInteractiveSelection:false,scrollPadding:EdgeInsets.zero))))))) ]);});}
+  @override Widget build(BuildContext context){super.build(context);return LayoutBuilder(builder:(ctx,b){reportMeasurement();queueOverlay();final style=documentTextStyle(DefaultTextStyle.of(ctx).style.color??Theme.of(ctx).colorScheme.onSurface);final color=Theme.of(ctx).colorScheme.primary;final attrs={for(final e in qController.getSelectionStyle().attributes.entries)e.key:e.value.value};final caretStyle=widget.editable?_style(style,attrs,attrs):null;final delta=qController.document.toDelta().toJson();if(widget.editable&&widget.preferences!=null&&delta.any((op)=>['checked','unchecked'].contains(op['attributes']?['list']))){
+      delta[0]={...delta.first,'_view':{'keep':pref('tasksKeep'),for(final e in widget.preferences!.entries)if(e.key.toString().startsWith('${widget.taskKey}-'))e.key.toString().split('-').last:e.value}};
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_){
+      if(!mounted)return;
+      final next=render?.flow?.handles??<_Handle>[];
+      if(!listEquals(handles,next))setState((){handles=[...next];});
+    });
+    final objects=spatialObjects(widget.page,delta);return Stack(children:[GestureDetector(behavior:HitTestBehavior.translucent,onTapUp:widget.editable?(d)=>selectAt(d.globalPosition):null,onLongPressStart:widget.editable?(d)=>menu(d.globalPosition):null,onLongPressMoveUpdate:widget.editable?(d){selectAt(d.globalPosition,extend:true);if(!widget.documentOwner)widget.onDragEdge?.call(d.globalPosition);}:null,onLongPressEnd:widget.editable?(d)=>clipboardMenu(d.globalPosition):null,onLongPressCancel:widget.editable?(){widget.onDocumentDragEnd?.call();selectionAnchor=null;}:null,onSecondaryTapUp:widget.editable?(d){if(Platform.isWindows){secondaryMenu(d.globalPosition);}else{menu(d.globalPosition);clipboardMenu(d.globalPosition);}}:null,child:GestureDetector(supportedDevices:const {PointerDeviceKind.mouse},behavior:HitTestBehavior.deferToChild,onPanStart:widget.editable?(d){final r=render;if(r==null||r.hitsObject(r.globalToLocal(d.globalPosition)))return;selectAt(d.globalPosition);selectionAnchor=qController.selection.extentOffset;}:null,onPanUpdate:widget.editable?(d){if(selectionAnchor!=null){selectAt(d.globalPosition,extend:true);if(!widget.documentOwner)widget.onDragEdge?.call(d.globalPosition);}}:null,onPanEnd:widget.editable?(_){widget.onDocumentDragEnd?.call();selectionAnchor=null;menuVisible=!Platform.isWindows;queueOverlay();}:null,onPanCancel:(){widget.onDocumentDragEnd?.call();selectionAnchor=null;},child:ClipRect(child:_SpatialCanvas(key:widget.surfaceKey,delta:delta,objects:objects,style:style,direction:Directionality.of(ctx),selection:widget.editable?(widget.documentSelection??qController.selection):const TextSelection.collapsed(offset:-1),showCursor:widget.editable&&widget.showCursor&&widget.focus.hasFocus&&widget.documentSelection==null,cursorColor:color,caretStyle:caretStyle,minHeight:widget.minHeight,detailScale:widget.detailScale,paintRegion:widget.paintRegion,orderedSeed:widget.orderedSeed,continuesParagraph:widget.continuesParagraph,children:[for(final object in objects)KeyedSubtree(key:ValueKey(object.id),child:_FitSpatialFrame(maxHeight:widget.minHeight,child:widget.attachment(object.id,b.maxWidth)))])))),if(widget.editable)for(final h in handles)control(h),if(widget.editable)Positioned(top:0,left:0,width:math.min(200.0,b.maxWidth),height:24,child:IgnorePointer(child:ExcludeSemantics(child:Opacity(opacity:0,child:_KeepImeScrollLocal(child:clipboardKeys(EditableText(key:keyboardKey,controller:input,focusNode:widget.focus,style:style,cursorColor:color,backgroundCursorColor:Colors.transparent,keyboardType:TextInputType.multiline,maxLines:null,showCursor:false,enableInteractiveSelection:false,scrollPadding:EdgeInsets.zero))))))) ]);});}
 }
 
 /// Keep large objects inside one sheet without truncating their contents.

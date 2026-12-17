@@ -374,6 +374,7 @@ class SettledTiles {
     _resident[s] = n; bytes += n;peakResident=math.max(peakResident,bytes);
   }
   static void clear() {
+    _rasterBusyUntil=DateTime.fromMillisecondsSinceEpoch(0);
     _epoch++; _queue.clear();_coarse.clear();
     for(final image in _detached.values){_disposeImage(image);}_detached.clear();detachedBytes=0;
     _timer?.cancel(); _timer=null;
@@ -402,7 +403,13 @@ class SettledTiles {
     });
   }
   @visibleForTesting
-  static Future<void> debugRunQueuedJob()=>_run();
+  static Future<void> debugRunQueuedJob() async {
+    // A real raster spike may defer a job even during a manually pumped frame.
+    // Wait out the same cooldown as the scheduler before counting this attempt.
+    final delay = _rasterBusyUntil.difference(DateTime.now());
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    await _run();
+  }
   // Price the visible working set, including guarded edge pixels. Only
   // inspect geometry when the worst-case queue could exhaust the budget.
   static ({bool pressure,int available}) _planCoverage(int Function(_SettledTileState) visibility){

@@ -30,6 +30,11 @@ Json newNote({required String folder, required bool handwritten, int paper = 0xf
   'folder': folder, 'handwritten': handwritten, 'paper': paper, 'cover': cover??defaultAccentColor, 'coverCustom':cover!=null, 'coverStyle':'journal',
   'created': now(), 'modified': now(), 'trash': false, 'deleted': false, 'paperMode':'letter', 'pages': [newPage(paperWidth:defaultDocumentPaperWidth,paperMode:'letter')],
 };
+Json newChecklist(String folder) => newNote(folder:folder,handwritten:false)
+  ..['paperMode']='long'
+  ..['pages']=[newPage(paperWidth:defaultDocumentPaperWidth,paperMode:'long')
+    ..['delta']=[{'insert':'\n','attributes':{'list':'unchecked'}}]];
+
 Json newFolder(String title) => {'schema': 1, 'id': newId(), 'rev': newId(), 'kind': 'folder', 'title': title, 'modified': now(), 'deleted': false};
 Json newBoard({String folder=''}) => {'schema':1,'id':newId(),'rev':newId(),'kind':'board','title':'','folder':folder,'cover':defaultAccentColor,'coverCustom':false,'coverStyle':'journal','created':now(),'modified':now(),'trash':false,'deleted':false,'cards':[]};
 bool ensureDocumentPaperWidths(Json note){
@@ -130,13 +135,14 @@ class Vault extends ChangeNotifier {
   // Initial durable revision is the recovery marker. Never store draft flags
   // in portable records. A different durable revision proves promotion.
   final _draftRevisions=<String,String>{};
+  final _listStarters=<String>{};
   final _draftTouched=<String>{};
   bool isDraft(String id)=>_draftRevisions.containsKey(id);
   bool syncEligible(String id){if(isDraft(id))return false;final parent=records[id]?['parentBoard'];if(parent is! String)return true;final seen=<String>{id};String? current=parent;while(current!=null&&seen.add(current)){if(isDraft(current))return false;final ancestor=records[current]?['parentBoard'];current=ancestor is String?ancestor:null;}return true;}
-  void beginDraft(Json record){
+  void beginDraft(Json record,{bool listStarter=false}){
     final c=copyJson(record),id=c['id'] as String;
     if(records.containsKey(id)||base.containsKey(id)||tags.containsKey(id)||unreadableRecords.containsKey(id)||!['note','board'].contains(c['kind']))throw StateError('Cannot start draft for existing record');
-    validateRecord(c,id);records[id]=c;_draftRevisions[id]=c['rev'] as String;
+    validateRecord(c,id);if(listStarter&&c['kind']=='note'&&c['paperMode']=='long'&&jsonValuesEqual(c['pages'],newChecklist('')['pages'])&&c['title']=='')_listStarters.add(id);records[id]=c;_draftRevisions[id]=c['rev'] as String;
     _persist();
   }
   void observeDraftEdit(Json candidate){
@@ -163,6 +169,7 @@ class Vault extends ChangeNotifier {
     if(saved is Map){for(final e in saved.entries){final id=e.key,rev=e.value;
       if(id is String&&rev is String&&validId(id)&&validId(rev)&&records[id]?['rev']==rev&&!base.containsKey(id)&&!tags.containsKey(id)&&!unreadableRecords.containsKey(id))_draftRevisions[id]=rev;
     }}
+    if(data['listStarters'] is List)_listStarters.addAll((data['listStarters'] as List).whereType<String>().where(isDraft));
     if(touched is List)_draftTouched.addAll(touched.whereType<String>().where(isDraft));
   }
   bool finalizeDraft(String id){
@@ -170,7 +177,7 @@ class Vault extends ChangeNotifier {
     final r=records[id];if(r==null||r['rev']!=_draftRevisions[id])return false;
     // Preserve any draft with a relationship or unexpected content. No shared
     // content-addressed blob/page sweep on close; storage maintenance owns it.
-    if(r['kind']=='note'&&(!isEmptyUntitledNote(r)||(r['pages'] as List).length!=1))return false;
+    if(r['kind']=='note'&&((!isEmptyUntitledNote(r)&&!(_listStarters.contains(id)&&r['title']==''&&r['paperMode']=='long'&&jsonValuesEqual(r['pages'],newChecklist('')['pages'])))||(r['pages'] as List).length!=1))return false;
     if(r['kind']=='board'&&((r['cards'] as List).isNotEmpty||(r['title'] as String).isNotEmpty||r['boardFolder']==true))return false;
     if(mediaSlots(r).isNotEmpty||records.values.any((p)=>p['id']!=id&&(p['parentBoard']==id||(p['cards'] as List? ?? const []).any((c)=>c is Map&&c['target']==id))))return false;
     final rev=_draftRevisions.remove(id)!;records.remove(id);
@@ -253,7 +260,7 @@ class Vault extends ChangeNotifier {
     if(old is Map){final backup=File('${file.path}.pre-1.0.2');if(!backup.existsSync())atomic(backup,file.readAsStringSync());_persist();}
   }
   bool _notifyQueued=false;
-  void _writeLibraryIndex(){atomic(file,jsonEncode({'ids':{...records.keys,...unreadableRecords.keys}.toList(),'draftRevisions':_draftRevisions,'draftTouched':_draftTouched.toList(),'base':base,'tags':tags,'opened':opened,'lastPages':lastPages,'zooms':zooms,'preferences':preferences,'account':account,'dark':dark,'accent':accent,'blur':blur,'opacity':opacity,'autoSync':autoSync,'afterEdit':afterEdit,'interval':interval}));}
+  void _writeLibraryIndex(){atomic(file,jsonEncode({'ids':{...records.keys,...unreadableRecords.keys}.toList(),'listStarters':_listStarters.where(isDraft).toList(),'draftRevisions':_draftRevisions,'draftTouched':_draftTouched.toList(),'base':base,'tags':tags,'opened':opened,'lastPages':lastPages,'zooms':zooms,'preferences':preferences,'account':account,'dark':dark,'accent':accent,'blur':blur,'opacity':opacity,'autoSync':autoSync,'afterEdit':afterEdit,'interval':interval}));}
   void _queueLibraryNotification(){
     if(_disposed||_notifyQueued)return;
     _notifyQueued=true;
@@ -343,7 +350,7 @@ class Vault extends ChangeNotifier {
   bool dirty(String id) => syncEligible(id)&&records[id]?['rev'] != base[id];
 }
 
-Json readVaultSnapshot(String path){final v=Vault(File(path));v.load();return {'records':v.records,'unreadable':v.unreadableRecords,'written':v.written,'splitNotes':v.splitNotes.toList(),'draftRevisions':v._draftRevisions,'draftTouched':v._draftTouched.toList(),'base':v.base,'tags':v.tags,'opened':v.opened,'lastPages':v.lastPages,'zooms':v.zooms,'preferences':v.preferences,'account':v.account,'dark':v.dark,'accent':v.accent,'blur':v.blur,'opacity':v.opacity,'autoSync':v.autoSync,'afterEdit':v.afterEdit,'interval':v.interval,'hints':[for(final entry in v._blobHashes.entries)[entry.key,entry.value]]};}
+Json readVaultSnapshot(String path){final v=Vault(File(path));v.load();return {'records':v.records,'unreadable':v.unreadableRecords,'written':v.written,'splitNotes':v.splitNotes.toList(),'listStarters':v._listStarters.toList(),'draftRevisions':v._draftRevisions,'draftTouched':v._draftTouched.toList(),'base':v.base,'tags':v.tags,'opened':v.opened,'lastPages':v.lastPages,'zooms':v.zooms,'preferences':v.preferences,'account':v.account,'dark':v.dark,'accent':v.accent,'blur':v.blur,'opacity':v.opacity,'autoSync':v.autoSync,'afterEdit':v.afterEdit,'interval':v.interval,'hints':[for(final entry in v._blobHashes.entries)[entry.key,entry.value]]};}
 
 enum SyncAction { none, upload, download, conflict }
 SyncAction decide(String? local, String? remote, String? base) {

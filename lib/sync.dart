@@ -81,7 +81,7 @@ class Dav {
     final replayable=method=='GET'||method=='PROPFIND'||(method=='PUT'&&(headers.containsKey('If-Match')||headers.containsKey('If-None-Match')));
     for(var attempt=0;;attempt++){
       final req=http.Request(method,uri)..followRedirects=false;
-      req.headers.addAll({'Authorization':'Basic ${base64Encode(utf8.encode('${config.user}:${config.password}'))}','User-Agent':'LunaNotes/1.0.9',...headers});
+      req.headers.addAll({'Authorization':'Basic ${base64Encode(utf8.encode('${config.user}:${config.password}'))}','User-Agent':'LunaNotes/1.1.0',...headers});
       if(body!=null)req.body=body;
       if(bytes!=null)req.bodyBytes=bytes;
       try{return await (http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds:45)))).timeout(const Duration(seconds:120));}

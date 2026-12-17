@@ -7,7 +7,7 @@ ET.register_namespace('android', ns)
 p = Path('android/app/src/main/AndroidManifest.xml')
 t = ET.parse(p)
 r = t.getroot()
-for permission in ('android.permission.INTERNET','android.permission.ACCESS_NETWORK_STATE'):
+for permission in ('android.permission.REQUEST_INSTALL_PACKAGES','android.permission.INTERNET','android.permission.ACCESS_NETWORK_STATE'):
     if not any(x.get(f'{{{ns}}}name') == permission for x in r.findall('uses-permission')):
         r.insert(0, ET.Element('uses-permission', {f'{{{ns}}}name': permission}))
 a = r.find('application')
@@ -69,6 +69,7 @@ for i,color in enumerate(colors):
     write_res('drawable-v33',name,f'<adaptive-icon xmlns:android="{ns}"><background android:drawable="@color/luna_bg_{i}"/><foreground android:drawable="@drawable/luna_foreground"/><monochrome android:drawable="@drawable/luna_mono"/></adaptive-icon>')
 write_res('values','luna_colors','<resources>'+''.join(f'<color name="luna_bg_{i}">#{c}</color>' for i,c in enumerate(colors))+'</resources>')
 manifest=Path('android/app/src/main/AndroidManifest.xml'); tree=ET.parse(manifest); app=tree.getroot().find('application'); attr=lambda name:f'{{{ns}}}{name}'
+ET.SubElement(app,'receiver',{attr('name'):'.UpdateResult',attr('exported'):'false'})
 app.set(attr('icon'),'@drawable/luna_icon_0')
 activity=app.find('activity'); activity.set(attr('exported'),'true')
 for f in list(activity.findall('intent-filter')):
@@ -244,6 +245,7 @@ class MainActivity: FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        registerUpdates(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "luna/clipboard").setMethodCallHandler { call, result ->
             if (call.method == "write") {
                 try {

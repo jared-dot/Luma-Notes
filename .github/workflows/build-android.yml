@@ -71,6 +71,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/notes-android-release"
           cp "$apk" "$RUNNER_TEMP/notes-android-release/Notes.apk"
           (cd "$RUNNER_TEMP/notes-android-release" && sha256sum Notes.apk > Notes.apk.sha256)
+          python3 tool/release_manifest.py android "$apk" "$RUNNER_TEMP/notes-android-release/Notes-android.json"
           cp "$RUNNER_TEMP/apk-certs.txt" release-evidence/apk-certs.txt
           cp -r release-evidence "$RUNNER_TEMP/notes-android-release/"
       - uses: actions/upload-artifact@v4

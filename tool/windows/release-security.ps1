@@ -14,10 +14,12 @@ if ($env:NOTES_WINDOWS_PFX_BASE64) {
         $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
         $tool = Get-ChildItem $sdk -Directory | Where-Object {$_.Name -match '^\d+(\.\d+)+$'} | Sort-Object {[version]$_.Name} -Descending | ForEach-Object { Join-Path $_.FullName 'x64/signtool.exe' } | Where-Object {Test-Path $_} | Select-Object -First 1
         if (!$tool) { throw 'Windows SDK signtool not found' }
-        & $tool sign /sha1 $cert.Thumbprint /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 $exe
+        foreach ($binary in @($exe,(Join-Path $Release "NotesSetup.exe"))) {
+        & $tool sign /sha1 $cert.Thumbprint /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 $binary
         if ($LASTEXITCODE -ne 0) { throw 'Authenticode signing failed' }
-        & $tool verify /pa /v $exe
+        & $tool verify /pa /v $binary
         if ($LASTEXITCODE -ne 0) { throw 'Authenticode verification failed' }
+        }
         $signing = 'verified_by_signtool'
     } finally {
         if ($cert) { Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue }

@@ -34,7 +34,19 @@ Type, sketch, format and bring images and tables together in the same notebook.
 
 <div align="center">
 
-## Make your mark.
+## Make a list. Keep the whole note.
+
+Start on Long paper or add a checklist beside your ideas. Fold away what’s done.
+
+<img src="assets/readme/gifs/checklists.gif" width="49%" alt="List opens a regular note on Long paper. A checked item moves below the others and folds away." /> <img src="assets/readme/gifs/updates.gif" width="49%" alt="Example update offer with a download that starts after consent." />
+
+Check for updates from Settings. Choose when to download.
+
+</div>
+
+<div align="center">
+
+# Make your mark.
 
 Find your favorite pen. Refine your handwriting. Get closer with Easy Writing Pad.
 

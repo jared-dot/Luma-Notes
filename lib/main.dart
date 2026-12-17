@@ -1,3 +1,4 @@
+import 'updates.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
@@ -39,6 +40,13 @@ Future<void> main() async {
   final vault=Vault(File('${dir.path}/luna-vault.json'));
   try {await vault.loadAsync();} catch(e){runApp(MaterialApp(home:Scaffold(body:Center(child:Padding(padding:const EdgeInsets.all(24),child:Text('Could not open the local library. No files were overwritten.\n$e'))))));return;}
   final sync=SyncEngine(vault); await sync.load(); runApp(NotesApp(vault:vault,sync:sync));
+  final token=Platform.environment['NOTES_HEALTH'];
+  if(Platform.isWindows&&token!=null&&RegExp(r'^[0-9a-f]{32}$').hasMatch(token)){
+    WidgetsBinding.instance.addPostFrameCallback((_){
+      try{File('${File(Platform.resolvedExecutable).parent.path}/.health-$token').createSync(exclusive:true);}
+      on FileSystemException{/* The installer will retain the previous registration. */}
+    });
+  }
 }
 Duration lunaMotionDuration(BuildContext context)=> (MediaQuery.of(context).disableAnimations|| (Theme.of(context).extension<GlassSettings>()?.reduceMotion??false))?Duration.zero:const Duration(milliseconds:300);
 class NotesApp extends StatefulWidget {
@@ -96,11 +104,30 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Import failed: $e')));}finally{handlingDrop=false;}
   }
   final keyScaffold=GlobalKey<ScaffoldState>();final searchController=TextEditingController();final libraryTitleProgress=ValueNotifier<double>(0);
-  @override void initState(){super.initState();if(widget.desktopWorkspaceEnabled){final prefs=v.preferences['desktopLayout'];final layout=prefs is Map?prefs:const {};desktopNavWidth=desktopPreferenceWidth(layout['navWidth'],212,180,300);desktopListWidth=desktopPreferenceWidth(layout['listWidth'],280,220,440);desktopNavVisible=true;desktopListVisible=true;desktopGallery=layout['gallery']==true;HardwareKeyboard.instance.addHandler(desktopWorkspaceKey);}if(Platform.isWindows){dropSubscription=WindowsPlatform.drops.listen((paths)=>unawaited(handleLibraryDrop(paths)));}WidgetsBinding.instance.addObserver(this);v.addListener(refresh);s.addListener(refresh);timer=Timer.periodic(const Duration(seconds:5),(_){if(WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed||!v.autoSync||s.busy||v.inkInProgress)return;final active=v.activeId;if(active!=null&&v.afterEdit&&DateTime.now().difference(v.lastEdit).inSeconds>=3){if(v.records[active]?['kind']=='note'&&v.dirty(active)){s.sync(onlyId:active);}else if(v.records[active]?['kind']=='board'&&v.records.values.any((r)=>['board','boardTemplate','boardPreset'].contains(r['kind'])&&v.dirty(r['id'] as String)&&!s.conflicts.containsKey(r['id']))){s.sync();}}else if(active==null&&DateTime.now().difference(lastTick).inSeconds>=v.interval){lastTick=DateTime.now();s.sync();}});WidgetsBinding.instance.addPostFrameCallback((_){if(v.autoSync)s.sync();});}
+  @override void initState(){super.initState();
+    if(Platform.isWindows||Platform.isAndroid){
+      updates.safe=()=>safeUpdate;updates.offer=offerUpdate;unawaited(updates.recover());
+      updateTimer=Timer(const Duration(seconds:8),(){pollUpdates();updateTimer=Timer.periodic(const Duration(minutes:1),(_)=>pollUpdates());});
+    }
+    if(widget.desktopWorkspaceEnabled){final prefs=v.preferences['desktopLayout'];final layout=prefs is Map?prefs:const {};desktopNavWidth=desktopPreferenceWidth(layout['navWidth'],212,180,300);desktopListWidth=desktopPreferenceWidth(layout['listWidth'],280,220,440);desktopNavVisible=true;desktopListVisible=true;desktopGallery=layout['gallery']==true;HardwareKeyboard.instance.addHandler(desktopWorkspaceKey);}if(Platform.isWindows){dropSubscription=WindowsPlatform.drops.listen((paths)=>unawaited(handleLibraryDrop(paths)));}WidgetsBinding.instance.addObserver(this);v.addListener(refresh);s.addListener(refresh);timer=Timer.periodic(const Duration(seconds:5),(_){if(WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed||!v.autoSync||s.busy||v.inkInProgress)return;final active=v.activeId;if(active!=null&&v.afterEdit&&DateTime.now().difference(v.lastEdit).inSeconds>=3){if(v.records[active]?['kind']=='note'&&v.dirty(active)){s.sync(onlyId:active);}else if(v.records[active]?['kind']=='board'&&v.records.values.any((r)=>['board','boardTemplate','boardPreset'].contains(r['kind'])&&v.dirty(r['id'] as String)&&!s.conflicts.containsKey(r['id']))){s.sync();}}else if(active==null&&DateTime.now().difference(lastTick).inSeconds>=v.interval){lastTick=DateTime.now();s.sync();}});WidgetsBinding.instance.addPostFrameCallback((_){if(v.autoSync)s.sync();});}
+  Timer? updateTimer;
+  bool presenting=false;
+  late final updates=Updates.of(v);
+  bool get safeUpdate=>mounted&&!searching&&!opening&&!handlingDrop&&!desktopTransition&&v.activeId==null&&!v.inkInProgress&&!s.busy;
+  void pollUpdates(){
+    if(!mounted||WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
+    unawaited(updates.check());
+    if(!updates.busy&&updates.auto&&updates.due)offerUpdate();
+  }
+  void offerUpdate(){
+    if(!safeUpdate||presenting||ModalRoute.of(context)?.isCurrent!=true||searchController.text.isNotEmpty||FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>()!=null)return;
+    presenting=true;
+    unawaited(presentUpdate(context,updates).whenComplete((){presenting=false;if(updates.due)updates.later(false);}));
+  }
   bool refreshQueued=false,opening=false;
   void refresh(){if(!mounted||(!widget.desktopWorkspaceEnabled&&v.activeId!=null)||refreshQueued)return;refreshQueued=true;WidgetsBinding.instance.addPostFrameCallback((_){refreshQueued=false;if(mounted&&(widget.desktopWorkspaceEnabled||v.activeId==null))setState((){});});SchedulerBinding.instance.ensureVisualUpdate();}
-  @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed){if(v.activeId==null&&v.autoSync)s.sync();}else if(state==AppLifecycleState.paused||state==AppLifecycleState.hidden){lastTick=DateTime.now();}}
-  @override void dispose(){WidgetsBinding.instance.removeObserver(this);timer?.cancel();dropSubscription?.cancel();v.removeListener(refresh);s.removeListener(refresh);searchController.dispose();libraryTitleProgress.dispose();desktopFocus.dispose();if(widget.desktopWorkspaceEnabled)HardwareKeyboard.instance.removeHandler(desktopWorkspaceKey);super.dispose();}
+  @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed){if((Platform.isWindows||Platform.isAndroid)&&v.preferences["updates.pending"]!=null){unawaited(updates.recover());}else{pollUpdates();}if(v.activeId==null&&v.autoSync)s.sync();}else if(state==AppLifecycleState.paused||state==AppLifecycleState.hidden){lastTick=DateTime.now();}}
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);updateTimer?.cancel();timer?.cancel();dropSubscription?.cancel();v.removeListener(refresh);s.removeListener(refresh);searchController.dispose();libraryTitleProgress.dispose();desktopFocus.dispose();if(widget.desktopWorkspaceEnabled)HardwareKeyboard.instance.removeHandler(desktopWorkspaceKey);super.dispose();}
   Iterable<Json> get notes=>v.records.values.where((r)=>['note','board'].contains(r['kind'])&&r['deleted']!=true);
   Iterable<Json> get folders=>v.records.values.where((r)=>r['kind']=='folder'&&r['deleted']!=true);
   bool uncategorized(Json r)=>r['folder']==''||v.records[r['folder']]==null||v.records[r['folder']]?['deleted']==true;
@@ -130,9 +157,16 @@ class _LibraryState extends State<Library> with WidgetsBindingObserver {
     if(widget.desktopWorkspaceEnabled&&!await closeDesktop())return;
     if(!mounted)return;
     final folder=validId(filter)?filter:'';
-    final r=filter=='boards'||filter.startsWith('board:')?newBoard():newNote(folder:folder,handwritten:false);
+    final board=filter=='boards'||filter.startsWith('board:');
+    final list=board?false:await showDialog<bool>(context:context,builder:(c)=>LunaAlertDialog(
+      title:const Text('New document'),content:Column(mainAxisSize:MainAxisSize.min,children:[
+        ListTile(leading:const Icon(Icons.description_outlined),title:const Text('Note'),onTap:()=>Navigator.pop(c,false)),
+        ListTile(leading:const Icon(Icons.checklist),title:const Text('List'),subtitle:const Text('Long paper'),onTap:()=>Navigator.pop(c,true)),
+      ])));
+    if(!mounted||list==null)return;
+    final r=board?newBoard():list?newChecklist(folder):newNote(folder:folder,handwritten:false);
     if(filter.startsWith('board:'))r['parentBoard']=filter.substring(6);
-    v.beginDraft(r);
+    v.beginDraft(r,listStarter:list);
     await open(v.records[r['id']]!);
   }
   void finishLocalDraft(String id){
@@ -459,7 +493,7 @@ class _PreferencesState extends State<Preferences>{Vault get v=>widget.vault;
     final performance=<Widget>[ListTile(dense:true,title:const Text('Performance diagnostics'),subtitle:const Text('Measure frame timing while diagnostics is enabled'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>PerformanceDiagnostics(vault:v))))];
     final storage=<Widget>[ListTile(dense:true,title:const Text('Export backup'),onTap:()=>backup(false)),ListTile(dense:true,title:const Text('Import backup as copies'),onTap:()=>backup(true)),ListTile(dense:true,title:const Text('Import Luna document (.luna / .json)'),onTap:importLuna),ListTile(dense:true,title:const Text('Local storage'),subtitle:Text('${(v.storageBytes/1048576).toStringAsFixed(1)} MB${widget.desktop&&v.activeId!=null?' · Close the active document to clean unused files.':''}'),trailing:TextButton(onPressed:widget.sync.busy||widget.desktop&&v.activeId!=null?null:(){final n=v.cleanupLocalBlobs();final pages=v.cleanupLocalPages();setState((){});ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Removed $n unused local attachments and $pages obsolete page files')));},child:const Text('Clean'))),ListTile(dense:true,title:const Text('Diagnostics'),subtitle:Text(v.unreadableRecords.isEmpty?widget.sync.status:'${v.unreadableRecords.length} unreadable records; sync paused'),onTap:()=>showDialog<void>(context:context,builder:(c)=>LunaAlertDialog(title:const Text('Sync diagnostics'),content:SingleChildScrollView(child:Text([...widget.sync.errors.entries,...v.unreadableRecords.entries].map((e)=>'${e.key}: ${e.value}').join('\n'))))))];
     final input=<Widget>[const Text('INPUT'),LunaSettingSwitch(desktop:widget.desktop||Platform.isWindows,dense:true,title:const Text('Stylus pressure sensitivity'),value:v.preferences['stylusPressure']!=false,onChanged:(x)=>setState(()=>v.setPreference('stylusPressure',x))),LunaSettingSwitch(desktop:widget.desktop||Platform.isWindows,dense:true,title:const Text('Draw with finger'),value:v.preferences['fingerDrawing']==true,onChanged:(x)=>setState(()=>v.setPreference('fingerDrawing',x))),LunaSettingSwitch(desktop:widget.desktop||Platform.isWindows,dense:true,title:const Text('Native Android ink'),subtitle:const Text('Applies to Android devices'),value:v.preferences['nativeInk']!=false,onChanged:(x)=>setState(()=>v.setPreference('nativeInk',x)))];
-    final groups=<List<Widget>>[appearance,[const Text('SYNCHRONIZATION'),...synchronization],[const Text('STORAGE'),...storage],performance,input,[const AboutSection()]];
+    final groups=<List<Widget>>[appearance,[const Text('SYNCHRONIZATION'),...synchronization],[const Text('STORAGE'),...storage],performance,input,[const AboutSection(),if(Platform.isAndroid||Platform.isWindows)...[const Text("UPDATES"),UpdatePanel(Updates.of(v))]]];
     const names=['Appearance','Synchronization','Storage & Backups','Performance','Input','About'];
     const icons=[Icons.palette_outlined,Icons.cloud_outlined,Icons.storage_outlined,Icons.speed_outlined,Icons.draw_outlined,Icons.info_outline];
     final body=LayoutBuilder(builder:(context,c){if(!widget.desktop&&(c.maxWidth<760||(!Platform.isWindows&&LunaLayoutSpec.of(context).kind!=LunaLayout.tablet)))return LunaHeaderFade(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:650),child:ListView(padding:const EdgeInsets.all(14),children:[...appearance,const Divider(),const Text('SYNCHRONIZATION'),...synchronization,const Divider(),const Text('STORAGE'),...performance,...storage,if(Platform.isWindows)...[const Divider(),...input],const Divider(),const AboutSection()]))));
@@ -472,8 +506,8 @@ class _PreferencesState extends State<Preferences>{Vault get v=>widget.vault;
 /// About information uses the same theme and compact tiles as Settings.
 class AboutSection extends StatelessWidget {
   const AboutSection({super.key});
-  static const version = '1.0.9';
-  static const buildNumber = '65';
+  static const version = '1.1.0';
+  static const buildNumber = '66';
   static const repository = 'https://github.com/jared-dot/Luma-Notes';
 
   Future<void> _openLink(BuildContext context, String address) async {

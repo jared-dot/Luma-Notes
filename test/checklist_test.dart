@@ -1,0 +1,85 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_quill/flutter_quill.dart' as q;
+import 'package:notes/model.dart';
+import 'package:notes/spatial_editor.dart';
+
+void main() {
+  test('Shortcut starter recovery is scoped to the draft ledger', () {
+    final dir = Directory.systemTemp.createTempSync();
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/index.json');
+    final v = Vault(file);
+    final note = newChecklist('');
+    expect(note['kind'], 'note');
+    expect(note['paperMode'], 'long');
+    expect(newNote(folder: '', handwritten: false)['paperMode'], 'letter');
+    expect(isEmptyUntitledNote(note), false);
+    v.beginDraft(note, listStarter: true);
+    final ordinary = newChecklist('');
+    v.beginDraft(ordinary);
+    final recovered = Vault(file)..load();
+    recovered.finalizeDraft(note['id']);
+    recovered.finalizeDraft(ordinary['id']);
+    expect(recovered.records.containsKey(note['id']), false);
+    expect(recovered.records.containsKey(ordinary['id']), true);
+  });
+  testWidgets('Toggle and hide in mixed text preserve canonical rich content', (
+    tester,
+  ) async {
+    final page = newPage();
+    page['delta'] = [
+      {'insert': 'Intro\n'},
+      {
+        'insert': 'A',
+        'attributes': {'bold': true},
+      },
+      {
+        'insert': '\n',
+        'attributes': {'list': 'unchecked'},
+      },
+      {'insert': 'Middle\nB'},
+      {
+        'insert': '\n',
+        'attributes': {'list': 'unchecked'},
+      },
+    ];
+    final c = SpatialQuillController(
+      document: q.Document.fromJson(page['delta']),
+      selection: const TextSelection.collapsed(offset: 0),
+    );
+    final prefs = <String, dynamic>{};
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SpatialPageEditor(
+            surfaceKey: GlobalKey(),
+            controller: c,
+            focus: FocusNode(),
+            page: page,
+            attachment: (_, __) => const SizedBox(),
+            minHeight: 500,
+            editable: true,
+            showCursor: true,
+            taskKey: 'test',
+            preferences: prefs,
+            savePreference: (k, v) => prefs[k] = v,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(Checkbox), findsNWidgets(2));
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+    final before = c.document.toDelta().toJson();
+    expect(before.toString(), contains('bold'));
+    expect(before.toString(), contains('checked'));
+    await tester.tap(find.textContaining('1 completed'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Checkbox), findsOneWidget);
+    expect(c.document.toDelta().toJson(), before);
+    expect(c.document.toPlainText(), 'Intro\nA\nMiddle\nB\n');
+  });
+}
