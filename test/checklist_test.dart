@@ -1,3 +1,6 @@
+import 'package:notes/editor.dart' show NoteEditor, prepareNoteOpening;
+import 'package:notes/desktop_workspace.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:notes/attachment_layout.dart' show deltaLayoutText;
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -7,6 +10,61 @@ import 'package:notes/model.dart';
 import 'package:notes/spatial_editor.dart';
 
 void main() {
+  for (final desktop in [false, true]) {
+    testWidgets(
+      'Untouched List opens focused and closes cleanly (desktop=$desktop)',
+      (tester) async {
+        final temp = Directory.systemTemp.createTempSync();
+        final v = Vault(File('${temp.path}/vault.json'))..autoSync = false;
+        v.preferences['nativeInk'] = false;
+        final note = newChecklist('');
+        final lease = desktop ? DesktopEditorLease(() => false) : null;
+        v.beginDraft(note, listStarter: true);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = desktop
+            ? const Size(1200, 800)
+            : const Size(390, 844);
+        try {
+          final prepared = prepareNoteOpening(note);
+          expect(sameDocumentContent(note, prepared['note']), true);
+          await tester.pumpWidget(
+            MaterialApp(
+              localizationsDelegates: const [
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+                q.FlutterQuillLocalizations.delegate,
+              ],
+              home: NoteEditor(
+                vault: v,
+                record: note,
+                prepared: prepared,
+                desktopLease: lease,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.byType(Checkbox).hitTestable(), findsOneWidget);
+          final page = tester.widget<SpatialPageEditor>(
+            find.byType(SpatialPageEditor).first,
+          );
+          expect(page.focus.hasFocus, true);
+          expect(page.controller.selection.extentOffset, 0);
+          lease?.flush?.call();
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpAndSettle();
+          expect(v.finalizeDraft(note['id']), true);
+          expect(v.records, isEmpty);
+        } finally {
+          tester.view.resetDevicePixelRatio();
+          tester.view.resetPhysicalSize();
+          v.dispose();
+          temp.deleteSync(recursive: true);
+        }
+      },
+    );
+  }
+
   test('Joined flow edits preserve nested moves and stop at prose', () {
     final stream = <dynamic>[
       {'insert': 'Parent'},

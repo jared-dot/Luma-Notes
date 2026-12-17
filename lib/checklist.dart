@@ -49,8 +49,43 @@ extension _ChecklistControls on _SpatialPageEditorState {
   String keyFor(_Group g) => '${widget.taskKey}-${widget.groupBase + g.index}';
   bool pref(String key) => widget.preferences?[key] == true;
   void preference(String key, bool value) {
+    if (value && widget.focus.hasFocus) {
+      final sel = qController.selection;
+      for (final h in handles) {
+        if (keyFor(h.group) != key || !h.disclosure) continue;
+        final rows = h.group.rows;
+        if (rows.any(
+          (r) => _done(r) && sel.end >= r.start && sel.start <= r.end,
+        )) {
+          final next = rows.where((r) => !_done(r)).firstOrNull;
+          if (next == null) {
+            widget.focus.unfocus();
+          } else {
+            qController.updateSelection(
+              TextSelection.collapsed(offset: next.start),
+              q.ChangeSource.local,
+            );
+          }
+        }
+      }
+    }
     widget.savePreference?.call(key, value);
     refreshTasks();
+  }
+
+  // The IME uses canonical UTF-16 positions. Reveal a collapsed group
+  // before a keyboard edit can delete invisible text or its terminator.
+  bool revealTaskRange(int start, int end) {
+    final flow = render?.flow;
+    if (flow == null || start < 0) return false;
+    for (final p in flow.hiddenTasks) {
+      if (start <= p.end && end >= p.start) {
+        final g = flow.groups[p]!;
+        preference(keyFor(g), false);
+        return true;
+      }
+    }
+    return false;
   }
 
   void commitTasks(_Group group, Delta body, int caret) {
@@ -61,25 +96,41 @@ extension _ChecklistControls on _SpatialPageEditorState {
     for (final op in body.toList()) {
       change.insert(op.data, op.attributes);
     }
-    qController.compose(
-      change,
-      TextSelection.collapsed(
-        offset: caret.clamp(
-          0,
-          qController.document.length -
-              (end - start) +
-              body.toList().fold<int>(0, (n, op) => n + op.length!) -
-              1,
-        ),
+    final next = TextSelection.collapsed(
+      offset: caret.clamp(
+        0,
+        qController.document.length -
+            (end - start) +
+            body.toList().fold<int>(0, (n, op) => n + op.length!) -
+            1,
       ),
-      q.ChangeSource.local,
     );
+    qController.compose(change, next, q.ChangeSource.local);
+    // Quill transforms the old offset when composing a replacement.
+    qController.updateSelection(next, q.ChangeSource.local);
   }
 
   void editTask(_Handle h, String action, {_Paragraph? target}) {
     final group = h.group, rows = group.rows, row = h.row;
     final i = rows.indexOf(row);
     if (i < 0 || !identical(render?.flow?.groups[row], group)) return;
+    if (action == 'toggle' &&
+        !_done(row) &&
+        pref(keyFor(group)) &&
+        widget.focus.hasFocus) {
+      final sel = qController.selection;
+      if (sel.end >= row.start && sel.start <= row.end) {
+        final next = rows.where((p) => !_done(p) && p != row).firstOrNull;
+        if (next == null) {
+          widget.focus.unfocus();
+        } else {
+          qController.updateSelection(
+            TextSelection.collapsed(offset: next.start),
+            q.ChangeSource.local,
+          );
+        }
+      }
+    }
     if (widget.flowTask?.call(action, row.start, target?.start) == true) return;
     if (action == 'toggle') {
       final change = Delta()
@@ -169,7 +220,12 @@ extension _ChecklistControls on _SpatialPageEditorState {
 
   Widget control(_Handle h) {
     final g = h.group;
+    final reduced =
+        GlassSettings.of(context).reduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    final motion = reduced ? Duration.zero : const Duration(milliseconds: 140);
     return Positioned.fromRect(
+      key: ValueKey((h.row.start, h.disclosure)),
       rect: h.rect,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -179,8 +235,15 @@ extension _ChecklistControls on _SpatialPageEditorState {
             ? TextButton(
                 style: TextButton.styleFrom(padding: EdgeInsets.zero),
                 onPressed: () => preference(keyFor(g), !pref(keyFor(g))),
-                child: Text(
-                  '${pref(keyFor(g)) ? "▸" : "▾"} ${g.count} completed',
+                child: AnimatedSwitcher(
+                  duration: motion,
+                  child: FittedBox(
+                    key: ValueKey((pref(keyFor(g)), g.count)),
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${pref(keyFor(g)) ? "▸" : "▾"} ${g.count} completed',
+                    ),
+                  ),
                 ),
               )
             : Row(
@@ -200,20 +263,37 @@ extension _ChecklistControls on _SpatialPageEditorState {
                             t.group == g &&
                             y >= t.rect.top &&
                             y < t.rect.bottom)
-                          dragTarget = t.row;
+                          if (dragTarget != t.row) {
+                            dragTarget = t.row;
+                            refreshTasks();
+                          }
                       }
+                    },
+                    onPanCancel: () {
+                      dragTarget = null;
+                      refreshTasks();
                     },
                     onPanEnd: (_) {
                       if (dragTarget != null)
                         editTask(h, 'move', target: dragTarget);
                       dragTarget = null;
+                      refreshTasks();
                     },
-                    child: const Tooltip(
-                      message: 'Drag or open checklist actions',
-                      child: SizedBox(
-                        width: 24,
-                        height: 30,
-                        child: Icon(Icons.drag_indicator, size: 17),
+                    child: AnimatedContainer(
+                      duration: motion,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(6),
+                        color: dragTarget == h.row
+                            ? Theme.of(context).colorScheme.primaryContainer
+                            : Colors.transparent,
+                      ),
+                      child: const Tooltip(
+                        message: 'Drag or open checklist actions',
+                        child: SizedBox(
+                          width: 24,
+                          height: 30,
+                          child: Icon(Icons.drag_indicator, size: 17),
+                        ),
                       ),
                     ),
                   ),

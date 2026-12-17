@@ -12,7 +12,7 @@ import 'package:flutter_quill/quill_delta.dart';
 import 'attachment_layout.dart';
 import 'page_flow.dart' show flowFrameRect;
 
-import 'luna_glass.dart' show LunaAlertDialog;
+import 'luna_glass.dart' show LunaAlertDialog, GlassSettings;
 part 'checklist.dart';
 
 /// Page-local coordinates in unzoomed paper units. Quill remains the durable
@@ -167,6 +167,7 @@ class SpatialTextLayout {
   final runs=<_Run>[],paragraphs=<_Paragraph>[];
   final objectOffsets=<int>{};
   final fragments=<SpatialTextFragment>[];
+  final hiddenTasks=<_Paragraph>{};
   final groups=<_Paragraph,_Group>{};
   final handles=<_Handle>[];
   final markers=<(Offset,TextPainter)>[];
@@ -176,7 +177,7 @@ class SpatialTextLayout {
   void layout(double width,List<Rect> objects,{double? maxHeight}) {
     dispose();overflowOffset=null;
     var y=0.0, ordered=orderedSeed;
-    groups.clear();handles.clear();
+    groups.clear();handles.clear();hiddenTasks.clear();
     final view=delta.isEmpty?null:delta.first['_view'] as Map?;
     final orderedRows=<_Paragraph>[];
     var groupIndex=0;
@@ -191,6 +192,7 @@ class SpatialTextLayout {
       for(final p in g.rows){groups[p]=g;}
       final hide=view?['${g.index}']==true;
       final visible=g.visible(0,g.rows.length,view!=null&&view['keep']!=true,hide).toList();
+      if(hide)hiddenTasks.addAll(g.rows.toSet().difference(visible.toSet()));
       if(visible.isEmpty)visible.add(g.rows.first);
       orderedRows.addAll(visible);
     }
@@ -279,7 +281,7 @@ class SpatialTextLayout {
     height=y;
   }
   double anchorY(int offset){for(final f in fragments){if(f.start>=offset||f.end>=offset)return f.origin.dy;}return fragments.isEmpty?0:fragments.last.origin.dy+fragments.last.painter.height+2;}
-  int hit(Offset p){if(fragments.isEmpty)return 0;if(p.dy>fragments.last.bounds.bottom)return math.min(overflowOffset??text.length-1,math.max(0,text.length-1));SpatialTextFragment? nearest;var distance=double.infinity;for(final f in fragments){final r=f.bounds;final dx=p.dx.clamp(r.left,r.right)-p.dx,dy=p.dy.clamp(r.top,r.bottom)-p.dy;final d=dx*dx+dy*dy;if(d<distance){distance=d;nearest=f;}}return (nearest?.hit(p)??0).clamp(0,math.max(0,text.length-1)).toInt();}
+  int hit(Offset p){if(fragments.isEmpty)return 0;if(p.dy>fragments.last.bounds.bottom)return groups.isEmpty?math.min(overflowOffset??text.length-1,math.max(0,text.length-1)):fragments.last.end;SpatialTextFragment? nearest;var distance=double.infinity;for(final f in fragments){final r=f.bounds;final dx=p.dx.clamp(r.left,r.right)-p.dx,dy=p.dy.clamp(r.top,r.bottom)-p.dy;final d=dx*dx+dy*dy;if(d<distance){distance=d;nearest=f;}}return (nearest?.hit(p)??0).clamp(0,math.max(0,text.length-1)).toInt();}
   void dispose(){for(final f in fragments){f.painter.dispose();}fragments.clear();for(final m in markers){m.$2.dispose();}markers.clear();}
 }
 
@@ -612,6 +614,16 @@ class _SpatialPageEditorState extends State<SpatialPageEditor> with WidgetsBindi
     final hasGuard=imeListGuard&&hidden.text.startsWith(spatialImeListGuard);
     final text=hasGuard?hidden.text.substring(1):hidden.text;
     final value=hasGuard?TextEditingValue(text:text,selection:TextSelection(baseOffset:math.max(0,hidden.selection.baseOffset-1),extentOffset:math.max(0,hidden.selection.extentOffset-1))):hidden;
+    if(render?.flow?.hiddenTasks.isNotEmpty==true){
+      if(text!=previous){
+        final selection=qController.selection;
+        final removed=math.max(0,previous.length-text.length);
+        final start=math.min(selection.start,value.selection.start);
+        if(revealTaskRange(start,math.max(selection.end,start+removed-1))){pull();return;}
+      }else if(value.selection.isValid){
+        revealTaskRange(value.selection.start,value.selection.end);
+      }
+    }
     syncing=true;try{
       if(imeListGuard&&!hasGuard&&text==previous&&value.selection.isCollapsed&&value.selection.extentOffset==0&&spatialRemoveFirstListMarker(qController)){/* first-line marker backspaced */}
       else if(text!=previous&&spatialAutoOrderedList(qController,previous,value,continuesParagraph:widget.continuesParagraph)){/* typed list shortcut */}

@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
@@ -55,6 +56,62 @@ void main() {
     service = _Updates(Vault(File('${temp.path}/index.json')));
   });
   tearDown(() => temp.deleteSync(recursive: true));
+  for (final size in [const Size(320, 568), const Size(1280, 720)]) {
+    testWidgets('Update offer, progress and snooze at $size', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      service.release = {
+        'tag_name': 'v1.2.0',
+        'body': 'Example release notes',
+        'assets': [
+          {
+            'name': androidAsset,
+            'size': 42,
+            'digest': 'sha256:${"a" * 64}',
+            'browser_download_url':
+                'https://github.com/$repo/releases/download/v1.2.0/Notes.apk',
+          },
+        ],
+      };
+      service.available = '1.2.0';
+      service.asset = ReleaseAsset(service.release!, androidAsset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: size.width < 400 ? ThemeData.dark() : ThemeData.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => presentUpdate(context, service),
+                child: const Text('Check'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Check'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Update Now'), findsOneWidget);
+      expect(find.text('Example release notes'), findsOneWidget);
+      service
+        ..downloading = true
+        ..progress = .4
+        ..report('40%');
+      await tester.pumpAndSettle();
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      service
+        ..downloading = false
+        ..report('Download canceled');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Remind Me Later'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remind Me Later'));
+      await tester.pumpAndSettle();
+      expect(service.due, false);
+      expect(tester.takeException(), isNull);
+    });
+  }
   test(
     'Disabled polling, manual check, 304 and rate limit respect deadlines',
     () async {

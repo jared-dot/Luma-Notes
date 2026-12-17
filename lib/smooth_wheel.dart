@@ -195,7 +195,7 @@ class LunaWheelRouter {
     final regions=result.path.where((entry)=>entry.target is _WheelRegionRender).toList(growable:false);
     for(final entry in regions){
       final region=(entry.target as _WheelRegionRender).region;
-      final callback=region.onWheel?.call(event.transformed(entry.transform) as PointerScrollEvent);
+      final callback=region.onWheel?.call(event.transformed(entry.transform));
       if(callback!=null)return callback;
       if(region.blockSmooth)return null;
     }

@@ -33,6 +33,7 @@ Json newNote({required String folder, required bool handwritten, int paper = 0xf
 Json newChecklist(String folder) => newNote(folder:folder,handwritten:false)
   ..['paperMode']='long'
   ..['pages']=[newPage(paperWidth:defaultDocumentPaperWidth,paperMode:'long')
+    ..['inlineVersion']=1
     ..['delta']=[{'insert':'\n','attributes':{'list':'unchecked'}}]];
 
 Json newFolder(String title) => {'schema': 1, 'id': newId(), 'rev': newId(), 'kind': 'folder', 'title': title, 'modified': now(), 'deleted': false};

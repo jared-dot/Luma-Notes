@@ -93,6 +93,18 @@ class Updates extends ChangeNotifier {
   Updates(this.v);
   final Vault v;
   bool Function()? safe;
+  bool installing = false;
+  int activeOperations = 0;
+  Future<void> protect(Future<void> Function() action) async {
+    if (installing) return;
+    activeOperations++;
+    try {
+      await action();
+    } finally {
+      activeOperations--;
+    }
+  }
+
   VoidCallback? offer;
   bool busy = false, downloading = false, canceled = false;
   HttpClient? client;
@@ -346,14 +358,17 @@ class Updates extends ChangeNotifier {
 
   Future<void> install() async {
     if (busy || asset == null) return;
-    if (safe?.call() != true) {
+    if (activeOperations > 0 || safe?.call() != true) {
       report('Close the editor and finish active operations first.');
       return;
     }
     busy = true;
     canceled = false;
     progress = null;
+    installing = true;
+    report('Preparing download…');
     File? payload;
+    Process? helperProcess;
     try {
       final a = asset!, dir = await directory(), win = Platform.isWindows;
       payload = File('${dir.path}/${a.name}');
@@ -390,13 +405,13 @@ class Updates extends ChangeNotifier {
           dir.path,
           '$pid',
         ]);
+        helperProcess = process;
         final ready = await process.stdout
             .transform(utf8.decoder)
             .transform(const LineSplitter())
             .first
             .timeout(const Duration(minutes: 2));
         if (ready != 'READY' || safe?.call() != true) {
-          process.kill();
           throw const FormatException();
         }
         v.flushViewWhenIdle();
@@ -421,6 +436,8 @@ class Updates extends ChangeNotifier {
     } finally {
       client?.close(force: true);
       busy = false;
+      installing = false;
+      helperProcess?.kill();
       downloading = false;
       progress = null;
       try {
@@ -466,7 +483,17 @@ class UpdatePanel extends StatelessWidget {
               child: const Text('Check for Updates'),
             ),
           ],
-          Text(u.status),
+          AnimatedSwitcher(
+            duration:
+                GlassSettings.of(context).reduceMotion ||
+                    MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 160),
+            child: Text(
+              u.status,
+              key: ValueKey(u.downloading ? 'progress' : u.status),
+            ),
+          ),
           if (u.downloading) ...[
             LinearProgressIndicator(value: u.progress),
             TextButton(onPressed: u.cancel, child: const Text('Cancel')),
@@ -477,7 +504,12 @@ class UpdatePanel extends StatelessWidget {
             ),
             Text(notes.substring(0, min(1200, notes.length))),
             FilledButton(
-              onPressed: u.busy ? null : u.install,
+              onPressed: u.busy
+                  ? null
+                  : () {
+                      if (!popup) unawaited(presentUpdate(context, u));
+                      unawaited(u.install());
+                    },
               child: Text(
                 Platform.isWindows
                     ? 'Update Now · Install per user'
